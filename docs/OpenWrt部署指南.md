@@ -1,6 +1,6 @@
-# DecoTV 在 OpenWrt 上的部署指南
+# GYTV 在 OpenWrt 上的部署指南
 
-> 适用场景：你有一台性能较好的 OpenWrt 设备（x86_64 软路由、ARM64 盒子、树莓派等），希望在局域网中运行 DecoTV。推荐使用 **Docker 容器方式**，避免在路由系统内直接安装 Node.js 带来的复杂性与依赖污染。
+> 适用场景：你有一台性能较好的 OpenWrt 设备（x86_64 软路由、ARM64 盒子、树莓派等），希望在局域网中运行 GYTV。推荐使用 **Docker 容器方式**，避免在路由系统内直接安装 Node.js 带来的复杂性与依赖污染。
 
 ---
 
@@ -65,29 +65,29 @@ docker pull ghcr.io/1240882294/gytv:latest
 如果需要自行构建（在较好的开发机执行）：
 
 ```bash
-git clone <你的仓库地址> DecoTV
-cd DecoTV
+git clone <你的仓库地址> GYTV
+cd GYTV
 
 # x86_64 架构
-docker build -t decotv:latest .
+docker build -t gytv:latest .
 
 # ARM64 架构
-docker buildx build --platform linux/arm64 -t decotv:latest . --load
+docker buildx build --platform linux/arm64 -t gytv:latest . --load
 ```
 
 ### 步骤 2：导出并传输镜像（仅本地构建时）
 
 ```bash
-docker save -o decotv.tar decotv:latest
-scp decotv.tar root@<OPENWRT_IP>:/tmp/
+docker save -o gytv.tar gytv:latest
+scp gytv.tar root@<OPENWRT_IP>:/tmp/
 ```
 
 ### 步骤 3：在 OpenWrt 导入镜像（仅本地构建时）
 
 ```bash
 ssh root@<OPENWRT_IP>
-docker load -i /tmp/decotv.tar
-docker images | grep decotv
+docker load -i /tmp/gytv.tar
+docker images | grep gytv
 ```
 
 ### 步骤 4：启动容器
@@ -96,7 +96,7 @@ docker images | grep decotv
 
 ```bash
 docker run -d \
-  --name decotv \
+  --name gytv \
   --restart unless-stopped \
   -p 3000:3000 \
   -e TZ=Asia/Shanghai \
@@ -106,13 +106,13 @@ docker run -d \
 增强（持久化 + host 网络）：
 
 ```bash
-mkdir -p /mnt/sda1/decotv/data
+mkdir -p /mnt/sda1/gytv/data
 docker run -d \
-  --name decotv \
+  --name gytv \
   --restart unless-stopped \
   --net=host \
   -e TZ=Asia/Shanghai \
-  -v /mnt/sda1/decotv/data:/app/data \
+  -v /mnt/sda1/gytv/data:/app/data \
   ghcr.io/1240882294/gytv:latest
 ```
 
@@ -129,7 +129,7 @@ http://<OPENWRT_IP>:3000
 日志与健康检查：
 
 ```bash
-docker logs -f decotv
+docker logs -f gytv
 curl -I http://<OPENWRT_IP>:3000
 ```
 
@@ -140,16 +140,16 @@ curl -I http://<OPENWRT_IP>:3000
 ```yaml
 version: '3.8'
 services:
-  decotv:
+  gytv:
     image: ghcr.io/1240882294/gytv:latest
-    container_name: decotv
+    container_name: gytv
     restart: unless-stopped
     ports:
       - '3000:3000'
     environment:
       TZ: Asia/Shanghai
     volumes:
-      - /mnt/sda1/decotv/data:/app/data
+      - /mnt/sda1/gytv/data:/app/data
 ```
 
 启动：
@@ -179,19 +179,19 @@ docker compose up -d
 挂载：
 
 ```bash
-docker run -v /mnt/sda1/decotv/data:/app/data ... decotv:latest
+docker run -v /mnt/sda1/gytv/data:/app/data ... gytv:latest
 ```
 
 备份：
 
 ```bash
-tar czf decotv-data-backup.tgz -C /mnt/sda1/decotv/data .
+tar czf gytv-data-backup.tgz -C /mnt/sda1/gytv/data .
 ```
 
 ## 性能优化建议
 
 1. 使用 `node:20-alpine` 已较轻量。
-2. 限制资源示例：`docker run -d --name decotv --memory=512m --cpus=1 ... ghcr.io/1240882294/gytv:latest`
+2. 限制资源示例：`docker run -d --name gytv --memory=512m --cpus=1 ... ghcr.io/1240882294/gytv:latest`
 3. 开启 Swap 缓解 OOM。
 4. 定期更新镜像保持安全。
 5. 网络慢时调整 DNS 或使用加速。
@@ -225,14 +225,14 @@ tar czf decotv-data-backup.tgz -C /mnt/sda1/decotv/data .
 Docker Run:
 
 ```bash
-docker run -d --name decotv --net=host ...
+docker run -d --name gytv --net=host ...
 ```
 
 Docker Compose:
 
 ```yaml
 services:
-  decotv-core:
+  gytv-core:
     network_mode: 'host'
     # 注意：host 模式下 ports 映射无效，服务将直接监听宿主机的 3000 端口
     # ports:
@@ -246,7 +246,7 @@ Docker Compose:
 
 ```yaml
 services:
-  decotv-core:
+  gytv-core:
     dns:
       - 223.5.5.5
       - 8.8.8.8
@@ -255,8 +255,8 @@ services:
 诊断：
 
 ```bash
-docker stats decotv
-docker exec -it decotv sh
+docker stats gytv
+docker exec -it gytv sh
 ```
 
 ## 方法二：裸机部署（不推荐）
@@ -266,8 +266,8 @@ docker exec -it decotv sh
 ```bash
 opkg update
 opkg install node npm git ca-certificates
-git clone <repo> /root/decotv
-cd /root/decotv
+git clone <repo> /root/gytv
+cd /root/gytv
 corepack enable
 corepack prepare pnpm@latest --activate
 pnpm install --frozen-lockfile
@@ -284,16 +284,16 @@ pnpm start
 ## 附录：快速命令汇总
 
 ```bash
-docker build -t decotv:latest .
-docker buildx build --platform linux/arm64 -t decotv:latest . --load
-docker save -o decotv.tar decotv:latest
-scp decotv.tar root@<OPENWRT_IP>:/tmp/
-docker load -i /tmp/decotv.tar
-docker run -d --name decotv -p 3000:3000 --restart unless-stopped -e TZ=Asia/Shanghai decotv:latest
-docker run -d --name decotv --net=host --restart unless-stopped -e TZ=Asia/Shanghai -v /mnt/sda1/decotv/data:/app/data decotv:latest
-docker logs -f decotv
-docker exec -it decotv sh
-docker stop decotv && docker rm decotv
+docker build -t gytv:latest .
+docker buildx build --platform linux/arm64 -t gytv:latest . --load
+docker save -o gytv.tar gytv:latest
+scp gytv.tar root@<OPENWRT_IP>:/tmp/
+docker load -i /tmp/gytv.tar
+docker run -d --name gytv -p 3000:3000 --restart unless-stopped -e TZ=Asia/Shanghai gytv:latest
+docker run -d --name gytv --net=host --restart unless-stopped -e TZ=Asia/Shanghai -v /mnt/sda1/gytv/data:/app/data gytv:latest
+docker logs -f gytv
+docker exec -it gytv sh
+docker stop gytv && docker rm gytv
 ```
 
 ## 后续

@@ -181,9 +181,9 @@ GYTV 会根据请求 URL、`X-Forwarded-Proto`、`X-Forwarded-Host` 或标准 `F
 
 ```yml
 services:
-  decotv-core:
+  gytv-core:
     image: ghcr.io/1240882294/gytv:latest # 或使用 :v2.1.0 固定版本
-    container_name: decotv-core
+    container_name: gytv-core
     restart: on-failure
     ports:
       - '3000:3000'
@@ -191,21 +191,21 @@ services:
       - USERNAME=admin
       - PASSWORD=admin_password
       - NEXT_PUBLIC_STORAGE_TYPE=kvrocks
-      - KVROCKS_URL=redis://decotv-kvrocks:6666
+      - KVROCKS_URL=redis://gytv-kvrocks:6666
     networks:
-      - decotv-network
+      - gytv-network
     depends_on:
-      - decotv-kvrocks
-  decotv-kvrocks:
+      - gytv-kvrocks
+  gytv-kvrocks:
     image: apache/kvrocks
-    container_name: decotv-kvrocks
+    container_name: gytv-kvrocks
     restart: unless-stopped
     volumes:
       - kvrocks-data:/var/lib/kvrocks
     networks:
-      - decotv-network
+      - gytv-network
 networks:
-  decotv-network:
+  gytv-network:
     driver: bridge
 volumes:
   kvrocks-data:
@@ -215,9 +215,9 @@ volumes:
 
 ```yml
 services:
-  decotv-core:
+  gytv-core:
     image: ghcr.io/1240882294/gytv:latest # 或使用 :v2.1.0 固定版本
-    container_name: decotv-core
+    container_name: gytv-core
     restart: on-failure
     ports:
       - '3000:3000'
@@ -225,22 +225,22 @@ services:
       - USERNAME=admin
       - PASSWORD=admin_password
       - NEXT_PUBLIC_STORAGE_TYPE=redis
-      - REDIS_URL=redis://decotv-redis:6379
+      - REDIS_URL=redis://gytv-redis:6379
     networks:
-      - decotv-network
+      - gytv-network
     depends_on:
-      - decotv-redis
-  decotv-redis:
+      - gytv-redis
+  gytv-redis:
     image: redis:alpine
-    container_name: decotv-redis
+    container_name: gytv-redis
     restart: unless-stopped
     networks:
-      - decotv-network
+      - gytv-network
     # 请开启持久化，否则升级/重启后数据丢失
     volumes:
       - ./data:/data
 networks:
-  decotv-network:
+  gytv-network:
     driver: bridge
 ```
 
@@ -252,9 +252,9 @@ networks:
 
 ```yml
 services:
-  decotv-core:
+  gytv-core:
     image: ghcr.io/1240882294/gytv:latest # 或使用 :v2.1.0 固定版本
-    container_name: decotv-core
+    container_name: gytv-core
     restart: on-failure
     ports:
       - '3000:3000'
@@ -274,9 +274,9 @@ services:
 
 ```bash
 docker run -d \
-  --name decotv \
+  --name gytv \
   -p 3000:3000 \
-  -v decotv-downloads:/app/.cache/ffmpeg-downloads \
+  -v gytv-downloads:/app/.cache/ffmpeg-downloads \
   -e PASSWORD=你的管理密码 \
   ghcr.io/1240882294/gytv:latest
 ```
@@ -285,18 +285,18 @@ docker run -d \
 
 ```yml
 services:
-  decotv:
+  gytv:
     image: ghcr.io/1240882294/gytv:latest
-    container_name: decotv
+    container_name: gytv
     restart: unless-stopped
     ports:
       - '3000:3000'
     environment:
       - PASSWORD=你的管理密码
     volumes:
-      - decotv-downloads:/app/.cache/ffmpeg-downloads
+      - gytv-downloads:/app/.cache/ffmpeg-downloads
 volumes:
-  decotv-downloads:
+  gytv-downloads:
 ```
 
 #### 重要说明
@@ -316,10 +316,10 @@ volumes:
 
 ```bash
 docker run -d \
-  --name decotv \
+  --name gytv \
   -p 3000:3000 \
   -e NEXT_PUBLIC_AUTH_MODE=public \
-  -v decotv-downloads:/app/.cache/ffmpeg-downloads \
+  -v gytv-downloads:/app/.cache/ffmpeg-downloads \
   ghcr.io/1240882294/gytv:latest
 ```
 
@@ -327,18 +327,18 @@ Docker Compose 示例：
 
 ```yml
 services:
-  decotv:
+  gytv:
     image: ghcr.io/1240882294/gytv:latest
-    container_name: decotv
+    container_name: gytv
     restart: unless-stopped
     ports:
       - '3000:3000'
     environment:
       - NEXT_PUBLIC_AUTH_MODE=public
     volumes:
-      - decotv-downloads:/app/.cache/ffmpeg-downloads
+      - gytv-downloads:/app/.cache/ffmpeg-downloads
 volumes:
-  decotv-downloads:
+  gytv-downloads:
 ```
 
 > ⚠️ `NEXT_PUBLIC_AUTH_MODE=public` 仅建议局域网、NAS、家庭内网、VPN、自用环境开启，不建议公网暴露。`/admin` 和 `/api/admin/*` 默认仍需要登录保护；只有同时设置 `PUBLIC_ALLOW_ADMIN=true` 才会免登录开放后台和后台 API，该开关风险极高，仅适合完全可信内网。
@@ -525,7 +525,7 @@ DANDANPLAY_APP_SECRET=有效AppSecret
 Vercel 部署应将 `DANDANPLAY_APP_SECRET` 保存为 Sensitive Environment Variable，并在保存后重新部署。Docker 部署应从未提交到 Git 的运行时环境文件注入凭证，例如：
 
 ```bash
-docker run --env-file .env.docker.local -p 3000:3000 decotv
+docker run --env-file .env.docker.local -p 3000:3000 gytv
 ```
 
 #### Docker 与自定义中继
@@ -643,7 +643,7 @@ VPS Docker 持久化示例：
 
 ```yml
 services:
-  decotv:
+  gytv:
     image: ghcr.io/1240882294/gytv:latest
     ports:
       - '3000:3000'
@@ -651,9 +651,9 @@ services:
       - PASSWORD=你的管理密码
       - FFMPEG_MAX_CONCURRENT_JOBS=2
     volumes:
-      - decotv-downloads:/app/.cache/ffmpeg-downloads
+      - gytv-downloads:/app/.cache/ffmpeg-downloads
 volumes:
-  decotv-downloads:
+  gytv-downloads:
 ```
 
 如果使用宿主机目录绑定，例如 `./downloads:/app/.cache/ffmpeg-downloads`，请确保目录允许容器内 UID `1001` 写入：
