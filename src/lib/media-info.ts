@@ -180,6 +180,65 @@ function mapComment(raw: NonNullable<DoubanSubjectRaw['hotComments']>[number]): 
   };
 }
 
+type DoubanSuggestItem = {
+  title?: string;
+  sub_title?: string;
+  year?: string;
+  id?: string;
+  type?: string;
+};
+
+/** 豆瓣 subject_suggest（网页搜索建议接口，无需 apikey，可返回电影/剧集/综艺的 subject id）。 */
+async function fetchDoubanSuggest(
+  query: string,
+): Promise<DoubanSuggestItem[]> {
+  try {
+    const res = await fetch(
+      `https://movie.douban.com/j/subject_suggest?q=${encodeURIComponent(query)}`,
+      {
+        headers: {
+          Accept: 'application/json, text/plain, */*',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+          Referer: 'https://movie.douban.com/',
+        },
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as unknown;
+    return Array.isArray(json) ? (json as DoubanSuggestItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function pickSuggestId(
+  items: DoubanSuggestItem[],
+  normalizedTitle: string,
+  normalizedYear: string,
+): number {
+  const scored = items
+    .map((item) => {
+      const itemTitle = normalizeMediaTitle(item.title || '');
+      const itemYear = extractMediaYear(item.year || '');
+      const id = parseInt(String(item.id || '0'), 10);
+      if (!Number.isFinite(id) || id <= 0) return { id: 0, score: -1 };
+      let score = 0;
+      if (itemTitle === normalizedTitle) score += 100;
+      else if (isMediaTitleMatch(itemTitle, normalizedTitle)) score += 60;
+      else return { id: 0, score: -1 };
+      if (normalizedYear && itemYear) {
+        score += itemYear === normalizedYear ? 40 : -30;
+      }
+      if (item.type !== 'movie' && item.type !== 'tv') score -= 20;
+      return { id, score };
+    })
+    .filter((x) => x.id > 0)
+    .sort((a, b) => b.score - a.score);
+  return scored.length > 0 ? scored[0].id : 0;
+}
+
 async function resolveDoubanId(
   title: string,
   year: string,
@@ -187,28 +246,38 @@ async function resolveDoubanId(
   const normalizedTitle = normalizeMediaTitle(title);
   if (!normalizedTitle) return 0;
   const normalizedYear = extractMediaYear(year);
-  const cacheKey = `douban:search:${normalizedTitle}:${normalizedYear}`;
+  const cacheKey = `douban:search:v2:${normalizedTitle}:${normalizedYear}`;
   try {
     const { value } = await withMediaCache<number>(
       cacheKey,
       24 * 3600,
       async () => {
-        const data = (await callDoubanProxy('movie/search', {
-          q: title.trim(),
-          count: '5',
-        })) as DoubanSearchRaw;
-        const subjects = Array.isArray(data?.subjects) ? data.subjects : [];
-        const matched =
-          subjects.find((subject) => {
-            const subjectTitle = normalizeMediaTitle(subject.title);
-            const subjectYear = extractMediaYear(subject.year);
-            return (
-              isMediaTitleMatch(subjectTitle, normalizedTitle) &&
-              (!normalizedYear || !subjectYear || subjectYear === normalizedYear)
-            );
-          }) || subjects[0];
-        const id = parseInt(String(matched?.id || '0'), 10);
-        return Number.isFinite(id) && id > 0 ? id : 0;
+        // 1) 旧版 v2/search API（部分环境可用）
+        try {
+          const data = (await callDoubanProxy('movie/search', {
+            q: title.trim(),
+            count: '5',
+          })) as DoubanSearchRaw;
+          const subjects = Array.isArray(data?.subjects) ? data.subjects : [];
+          const matched =
+            subjects.find((subject) => {
+              const subjectTitle = normalizeMediaTitle(subject.title);
+              const subjectYear = extractMediaYear(subject.year);
+              return (
+                isMediaTitleMatch(subjectTitle, normalizedTitle) &&
+                (!normalizedYear ||
+                  !subjectYear ||
+                  subjectYear === normalizedYear)
+              );
+            }) || subjects[0];
+          const id = parseInt(String(matched?.id || '0'), 10);
+          if (Number.isFinite(id) && id > 0) return id;
+        } catch {
+          // v2/search 返回 400/code 999 时降级到 subject_suggest
+        }
+        // 2) 网页搜索建议接口兜底
+        const items = await fetchDoubanSuggest(title.trim());
+        return pickSuggestId(items, normalizedTitle, normalizedYear);
       },
     );
     return value;

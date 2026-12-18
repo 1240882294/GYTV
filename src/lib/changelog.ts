@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.1',
+    date: '2026-12-19',
+    added: [],
+    changed: [],
+    fixed: [
+      '🎯 /api/media/info 标题解析兜底：豆瓣旧版 v2/search 返回 400（code 999）时改用 movie.douban.com/j/subject_suggest 解析豆瓣 ID，按标题+年份匹配，手机端 / TV 端从搜索或首页只看片名也能拿到评分、演职员与短评',
+    ],
+  },
+  {
     version: '2.3.0',
     date: '2026-12-19',
     added: [

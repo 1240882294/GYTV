@@ -1,8 +1,8 @@
-# GYTV Web 端功能摸查与原生端支持说明（v2.3.0）
+# GYTV Web 端功能摸查与原生端支持说明（v2.3.1）
 
 本文档对应需求：**摸查 Web 端「最近观看 / 热门电影 / 热门剧集 / 新番 / 综艺、播放界面集数拉取、切换源、节目信息介绍（含评论）、播放缓冲」的实现方式，并由手机端与 TV 端原生支持**，同时说明服务端新增的聚合接口与缓存。
 
-> 行号基于服务端仓库 `1240882294/GYTV` v2.3.0（提交记录见 `CHANGELOG` 与 `src/lib/changelog.ts`）。
+> 行号基于服务端仓库 `1240882294/GYTV` v2.3.1（提交记录见 `CHANGELOG` 与 `src/lib/changelog.ts`）。
 
 ---
 
@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 继续观看（最近观看） | `src/components/ContinueWatching.tsx` | `getAllPlayRecords()` 读取观看记录（本地缓存 / `/api/playrecords`），过滤 `private:progress:` 等非播放键，按 `save_time` 倒序取前 24 条；卡片封面 `record.cover`、当前集 `record.index`，点击进入 `/play?source=&id=&title=&year=&episode=&time=` 续播 |
 | 首页数据加载 | `src/contexts/GlobalCacheContext.tsx` `fetchHomeDataFromAPI()` | `Promise.allSettled` 并行：`getDoubanCategories({kind:'movie',category:'热门',type:'全部'})`、`getDoubanCategories({kind:'tv',category:'tv',type:'tv'})`、`getDoubanCategories({kind:'tv',category:'show',type:'show'})`、`GetBangumiCalendarData()`；内存 + localStorage 缓存 30 分钟，5 分钟内不重复请求（stale-while-revalidate） |
-| 豆瓣热门接口 | `src/lib/douban.client.ts` → `GET /api/douban/categories` → `src/app/api/douban/categories/route.ts` | 服务端 `fetchDoubanJson` 抓 `https://m.douban.com/rexxar/api/v2/subject/recent_hot/{movie|tv}?start=&limit=&category=&type=`；映射 `{ id, title, poster: pic.normal || pic.large, rate: rating.value.toFixed(1), year: card_subtitle 中四位年份 }`；v2.3.0 起服务端 600 秒缓存 |
+| 豆瓣热门接口 | `src/lib/douban.client.ts` → `GET /api/douban/categories` → `src/app/api/douban/categories/route.ts` | 服务端 `fetchDoubanJson` 抓 `https://m.douban.com/rexxar/api/v2/subject/recent_hot/{movie|tv}?start=&limit=&category=&type=`；映射 `{ id, title, poster: pic.normal || pic.large, rate: rating.value.toFixed(1), year: card_subtitle 中四位年份 }`；v2.3.1 起服务端 600 秒缓存 |
 | 新番放送 | `src/lib/bangumi.client.ts` `GetBangumiCalendarData()` | `GET https://api.bgm.tv/calendar`，`src/app/page.tsx` 按当天星期（`weekday.en`）挑选当日番剧，`name_cn || name`、`images.large/common/medium`、`rating.score`、`air_date` 年份 |
 | 页面渲染 | `src/app/page.tsx` | 每个分区取前 24 条，`VideoCard` 展示海报/评分，点击跳 `/play?...`；开场 `globalCache` 有缓存时立即渲染并后台刷新 |
 
@@ -116,7 +116,7 @@
 
 ---
 
-## 6. 服务端与客户端缓存（v2.3.0）
+## 6. 服务端与客户端缓存（v2.3.1）
 
 | 层级 | 位置 | 策略 |
 | --- | --- | --- |
