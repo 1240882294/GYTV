@@ -11,6 +11,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.2.1',
+    date: '2026-12-19',
+    added: [],
+    changed: [
+      '🔁 代理地址识别增强: 新增内部播放地址判定，兼容 localhost / 127.0.0.1 回环别名以及反代转发过来的已签名代理地址',
+      '🧪 探测链路修正: /api/playback/probe 对已签名 /api/proxy/m3u8-filter 地址直接探测上游并原样返回客户端代理地址，不再二次包裹或回退丢失去广告代理',
+      '🧩 解析链路修正: /api/playback/resolve 对已签名代理地址直接原样返回，避免嵌套代理 URL',
+    ],
+    fixed: [
+      '🐛 修复 Docker 端口映射/反代场景下 /api/playback/probe 探测同源代理地址失败（播放源预检失败）的问题',
+    ],
+  },
+  {
     version: '2.2.0',
     date: '2026-12-19',
     added: [

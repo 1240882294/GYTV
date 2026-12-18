@@ -72,8 +72,8 @@
 | GET | `/api/search/suggestions` | `q` | 搜索建议词 |
 | GET | `/api/search/ws` | `q` | WebSocket 风格的流式搜索（SSE/流响应），用于边搜边展示 |
 | GET | `/api/detail` | `source`、`id` | 资源详情与剧集列表；`source` 为源 key 或 `private_library`。返回对象含 `title/episodes/...`，`Cache-Control: private, max-age=30` |
-| GET | `/api/playback/resolve` | `source`、`url` | 解析真实播放地址（处理跳转、签名、m3u8） |
-| GET | `/api/playback/probe` | `url`、`source?`、`timeoutMs?` | 探测播放地址可用性与清晰度 |
+| GET | `/api/playback/resolve` | `source`、`url` | 解析真实播放地址（处理跳转、签名、m3u8）；已是本服务签名代理地址时原样返回不二次包裹 |
+| GET | `/api/playback/probe` | `url`、`source?`、`timeoutMs?` | 探测播放地址可用性与清晰度；传入签名 `/api/proxy/m3u8-filter` 地址时直接探测上游并原样返回该代理 `playbackUrl`（v2.2.1） |
 | GET | `/api/proxy/m3u8-filter` | `url`、`sig`、`referer?`、`adfilter?` | m3u8 广告过滤与重写代理；内部调用需带签名（服务端下发播放地址时生成） |
 | GET/HEAD | `/api/proxy/m3u8-asset` | `url`、`sig`、`kind=segment|key`、`referer?` | 过滤后 m3u8 的切片/密钥代理，带签名校验 |
 | GET | `/api/proxy/cms` | `url`、`adult?`、`filter?` | 通用 CMS/JSON 接口代理（带域名白名单） |

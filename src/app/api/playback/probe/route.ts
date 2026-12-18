@@ -8,12 +8,15 @@ import {
   shouldUseServerSideEpisodeProxy,
 } from '@/lib/episode-rewriter';
 import {
+  resolveInternalPlaybackUrl,
+  unwrapInternalProxyPlaybackUrl,
+} from '@/lib/internal-playback';
+import {
   probePlaybackUrl,
   selectEffectivePlaybackTarget,
 } from '@/lib/playback-probe';
 import { resolveExternalPlaybackUrl } from '@/lib/playback-url-resolver';
 import { isLikelyHlsUrl } from '@/lib/player/hls-url';
-import { getEffectiveRequestOrigin } from '@/lib/request-protocol';
 
 export const runtime = 'nodejs';
 
@@ -91,32 +94,6 @@ function buildProbePartial(input: {
   };
 }
 
-function resolveInternalPlaybackUrl(
-  request: NextRequest,
-  rawUrl: string,
-): string | null {
-  try {
-    const origin = getEffectiveRequestOrigin(request);
-    const parsed = new URL(rawUrl, origin);
-    if (parsed.origin !== origin) return null;
-
-    if (
-      parsed.pathname.startsWith('/api/private-library/') ||
-      parsed.pathname.startsWith('/api/proxy/m3u8-filter') ||
-      parsed.pathname.startsWith('/api/proxy/m3u8-asset') ||
-      parsed.pathname.startsWith('/api/proxy/m3u8')
-    ) {
-      return parsed.toString();
-    }
-  } catch {
-    if (!/^https?:\/\//i.test(rawUrl)) {
-      return new URL(rawUrl, getEffectiveRequestOrigin(request)).toString();
-    }
-  }
-
-  return null;
-}
-
 export async function GET(request: NextRequest) {
   const authResult = verifyApiAuth(request);
   if (!authResult.isValid) {
@@ -152,6 +129,9 @@ export async function GET(request: NextRequest) {
   }
 
   const internalPlaybackUrl = resolveInternalPlaybackUrl(request, rawUrl);
+  const internalProxy = internalPlaybackUrl
+    ? unwrapInternalProxyPlaybackUrl(internalPlaybackUrl)
+    : null;
   const resolution = internalPlaybackUrl
     ? {
         originalUrl: rawUrl,
@@ -160,7 +140,7 @@ export async function GET(request: NextRequest) {
           ? ('hls' as const)
           : ('file' as const),
         resolved: false,
-        referer: undefined,
+        referer: internalProxy?.referer,
         contentType: undefined,
       }
     : await resolveExternalPlaybackUrl(rawUrl);
@@ -209,6 +189,36 @@ export async function GET(request: NextRequest) {
     }
   } catch {
     // Keep the resolved direct URL when config lookup fails.
+  }
+
+  if (internalProxy) {
+    // 已签名的同源代理地址：直接探测其上游地址，避免在 Docker/反代下
+    // 自请求外部端口失败；返回给客户端的仍是原始签名代理地址（不再二次包裹）。
+    const probeResult = await probePlaybackUrl(internalProxy.upstreamUrl, {
+      request,
+      timeoutMs,
+      referer: internalProxy.referer,
+      mediaType: resolution.mediaType,
+    });
+
+    return NextResponse.json(
+      {
+        ...probeResult,
+        originalUrl: resolution.originalUrl || rawUrl,
+        playbackUrl: internalProxy.clientUrl,
+        resolvedUrl: internalProxy.clientUrl,
+        mediaType: probeResult.mediaType || resolution.mediaType,
+        resolved: false,
+        proxied: true,
+        contentType: resolution.contentType,
+        referer: internalProxy.referer,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store',
+        },
+      },
+    );
   }
 
   const probeResult = await probePlaybackUrl(playbackUrl, {

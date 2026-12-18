@@ -7,6 +7,10 @@ import {
   isSourceAdFilterDisabled,
   shouldUseServerSideEpisodeProxy,
 } from '@/lib/episode-rewriter';
+import {
+  resolveInternalPlaybackUrl,
+  unwrapInternalProxyPlaybackUrl,
+} from '@/lib/internal-playback';
 import { resolveExternalPlaybackUrl } from '@/lib/playback-url-resolver';
 import { isLikelyHlsUrl } from '@/lib/player/hls-url';
 
@@ -29,10 +33,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Missing url' }, { status: 400 });
   }
 
-  const resolution = await resolveExternalPlaybackUrl(rawUrl);
-  let playbackUrl = resolution.resolvedUrl || rawUrl;
-  let proxied = false;
-
   if (source && source !== 'private_library') {
     const apiSites = await getAvailableApiSites(username);
     if (!apiSites.some((site) => site.key === source)) {
@@ -42,6 +42,36 @@ export async function GET(request: NextRequest) {
       );
     }
   }
+
+  // 已经带有签名的代理地址：原样返回，绝不能再次解析/二次包裹。
+  const internalPlaybackUrl = resolveInternalPlaybackUrl(request, rawUrl);
+  const internalProxy = internalPlaybackUrl
+    ? unwrapInternalProxyPlaybackUrl(internalPlaybackUrl)
+    : null;
+  if (internalProxy) {
+    return NextResponse.json(
+      {
+        originalUrl: rawUrl,
+        resolvedUrl: internalProxy.clientUrl,
+        mediaType: isLikelyHlsUrl(internalProxy.clientUrl)
+          ? 'hls'
+          : 'file',
+        resolved: false,
+        ...(internalProxy.referer ? { referer: internalProxy.referer } : {}),
+        playbackUrl: internalProxy.clientUrl,
+        proxied: true,
+      },
+      {
+        headers: {
+          'Cache-Control': 'private, max-age=60',
+        },
+      },
+    );
+  }
+
+  const resolution = await resolveExternalPlaybackUrl(rawUrl);
+  let playbackUrl = resolution.resolvedUrl || rawUrl;
+  let proxied = false;
 
   try {
     const config = await getConfig();

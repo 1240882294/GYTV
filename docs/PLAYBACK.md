@@ -1,6 +1,6 @@
 # GYTV 服务端播放链路摸查（拉流 / 去广告 / 片源聚合 / 择优播放）
 
-本文档记录服务端 v2.2.0 的播放相关实现，供 GYTV-Mobile 与 GYTV-TV 原生客户端独立接入。两端只依赖 HTTP 接口，不共享代码。
+本文档记录服务端 v2.2.0 起（v2.2.1 修正代理探测）的播放相关实现，供 GYTV-Mobile 与 GYTV-TV 原生客户端独立接入。两端只依赖 HTTP 接口，不共享代码。
 
 ## 1. 拉流链路（客户端如何拿到可播放地址）
 
@@ -21,7 +21,7 @@ playbackUrl（可为 /api/proxy/m3u8-filter 签名代理地址，或直连 mp4/m
 
 - `src/lib/playback-url-resolver.ts`：解析重定向（最多 3 跳）、播放页/脚本中的真实媒体地址，识别 `hls | file | page | unknown`，结果缓存 5 分钟。
 - `src/lib/playback-probe.ts`：`probePlaybackUrl` 拉取清单并检查 `#EXT-X-STREAM-INF`、首变体、首分片（`MEDIA_PROBE_BYTES = 384KB`），计算 `startupTimeMs`、`speedKBps`、`quality`、`pingTime`、`status(ok|partial|failed)`、`playable`、`failureKind`。代理地址探测失败会回退直连探测（`probeDirectHlsFallback`）。
-- `src/app/api/playback/probe/route.ts`：需登录 Cookie，返回 `{ playbackUrl, resolvedUrl, proxied, quality, loadSpeed, speedKBps, startupTimeMs, pingTime, status, playable, hasError, failureKind, mediaType, ... }`。`selectEffectivePlaybackTarget` 优先使用探测后实际可用的地址。
+- `src/app/api/playback/probe/route.ts`：需登录 Cookie，返回 `{ playbackUrl, resolvedUrl, proxied, quality, loadSpeed, speedKBps, startupTimeMs, pingTime, status, playable, hasError, failureKind, mediaType, ... }`。当传入的是本服务已签名的 `/api/proxy/m3u8-filter` 地址时，`src/lib/internal-playback.ts` 会解包出上游地址直接探测（兼容 `localhost`/`127.0.0.1` 回环别名与反代 Host），`playbackUrl` 原样返回该签名代理地址，不二次包裹、不回退丢失代理；普通外部地址仍由 `selectEffectivePlaybackTarget` 选择探测后可用的地址。`/api/playback/resolve` 对已签名代理地址同样原样返回。
 - 客户端播放时直接使用 `playbackUrl`，无需自己拼接签名或处理 302。
 
 ## 2. 去广告实现（服务端 m3u8 广告分段过滤）

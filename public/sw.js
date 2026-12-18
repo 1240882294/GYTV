@@ -34,7 +34,7 @@ define(['./workbox-e9849328'], function (e) {
     e.clientsClaim(),
     e.precacheAndRoute(
       [
-        { url: '/VERSION.txt', revision: '7123d67263d9737b30321d1f179af4db' },
+        { url: '/VERSION.txt', revision: '049a6ed036fa9d41fcc46d0964b8f882' },
         {
           url: '/_next/app-build-manifest.json',
           revision: '0713622515fce8b7f89150829ae64fbb',

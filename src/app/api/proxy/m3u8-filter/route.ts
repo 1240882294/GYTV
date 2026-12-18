@@ -8,7 +8,6 @@ import {
   shouldBypassFilteredPlaylist,
 } from '@/lib/ad-filter';
 import { getConfig } from '@/lib/config';
-import { getBaseUrl, resolveUrl } from '@/lib/stream-url';
 import {
   signM3U8ProxyRequest,
   verifyM3U8ProxySignature,
@@ -19,6 +18,7 @@ import {
   validateProxyTargetUrl,
 } from '@/lib/proxy-security';
 import { getEffectiveRequestOrigin } from '@/lib/request-protocol';
+import { getBaseUrl, resolveUrl } from '@/lib/stream-url';
 
 export const runtime = 'nodejs';
 
