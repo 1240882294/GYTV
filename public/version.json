@@ -1,10 +1,10 @@
 {
-  "version": "2.0.0",
-  "timestamp": "20261219050751",
-  "buildTime": "2026-12-18T21:07:51.000Z",
-  "commitSha": "7ee4fc6b3b344f3d697ac19d1f6263d1b2cfaa1d",
-  "shortCommit": "7ee4fc6",
-  "commitDate": "2026-12-19T05:04:47+08:00",
+  "version": "2.2.0",
+  "timestamp": "20261219054709",
+  "buildTime": "2026-12-18T21:47:09.000Z",
+  "commitSha": "a65c4fc34b9d7f6633e301af347870d783504b66",
+  "shortCommit": "a65c4fc",
+  "commitDate": "2026-12-19T05:28:23+08:00",
   "ref": "main",
   "repo": "Decohererk/DecoTV",
   "source": "local"

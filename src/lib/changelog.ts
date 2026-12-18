@@ -11,6 +11,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.2.0',
+    date: '2026-12-19',
+    added: [
+      '📚 播放链路文档: 新增 docs/PLAYBACK.md，记录拉流解析、m3u8 去广告算法、片源聚合与择优排序规则',
+      '🧩 观看记录 content_key: PlayRecord 增加 content_key，按标题+年份跨源识别同一内容',
+    ],
+    changed: [
+      '🛡️ 观看记录跨源覆盖: 保存记录时自动删除同一内容在其它播放源下的旧记录，只保留最新一条，切换源不再产生多条记录',
+      '🧹 历史重复记录兜底清理: 读取观看记录时按 content_key 合并重复项（保留 save_time 最新），并返回归一化 content_key',
+    ],
+    fixed: [],
+  },
+  {
     version: '2.1.0',
     date: '2026-12-19',
     added: [

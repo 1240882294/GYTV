@@ -5,6 +5,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthInfoFromCookie, verifyApiAuth } from '@/lib/auth';
 import { getConfig } from '@/lib/config';
 import { db } from '@/lib/db';
+import {
+  buildPlayRecordContentKey,
+  dedupePlayRecords,
+} from '@/lib/play-record-dedupe';
 import { PlayRecord } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -88,7 +92,29 @@ export async function GET(request: NextRequest) {
       Object.entries(records).filter(([key]) => isPublicPlayRecordKey(key)),
     );
 
-    return NextResponse.json(publicRecords, {
+    // 同一内容只保留一条观看记录：切换播放源后旧源记录会被新记录覆盖，
+    // 这里兜底清理历史遗留的同内容多源重复记录（保留 save_time 最新的一条）。
+    const { records: dedupedRecords, replacedKeys } =
+      dedupePlayRecords(publicRecords);
+    if (replacedKeys.length > 0) {
+      await Promise.all(
+        replacedKeys.map(async (key) => {
+          await db.deletePlayRecordByKey(auth.username, key).catch(() => undefined);
+        }),
+      );
+    }
+
+    const normalizedRecords = Object.fromEntries(
+      Object.entries(dedupedRecords).map(([key, record]) => [
+        key,
+        {
+          ...record,
+          content_key: buildPlayRecordContentKey(record),
+        },
+      ]),
+    );
+
+    return NextResponse.json(normalizedRecords, {
       status: 200,
       headers: corsHeaders(),
     });
@@ -136,13 +162,40 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await db.savePlayRecord(auth.username, source, id, {
+    const normalizedRecord: PlayRecord = {
       ...record,
       save_time: record.save_time ?? Date.now(),
-    });
+      content_key: buildPlayRecordContentKey(record),
+    };
+
+    // 观看记录防呆：切换播放源后仍是同一部内容时，删除其它源下的旧记录，
+    // 只保留新源这一条，避免「切一个源多出一条记录」。
+    const existingRecords = await db.getAllPlayRecords(auth.username);
+    const replacedKeys = Object.entries(existingRecords)
+      .filter(([existingKey, existingRecord]) => {
+        if (existingKey === key || !existingRecord) return false;
+        return (
+          buildPlayRecordContentKey(existingRecord) ===
+          normalizedRecord.content_key
+        );
+      })
+      .map(([existingKey]) => existingKey);
+
+    await Promise.all(
+      replacedKeys.map((existingKey) =>
+        db.deletePlayRecordByKey(auth.username, existingKey),
+      ),
+    );
+
+    await db.savePlayRecord(auth.username, source, id, normalizedRecord);
 
     return NextResponse.json(
-      { success: true },
+      {
+        success: true,
+        key,
+        content_key: normalizedRecord.content_key,
+        replaced: replacedKeys,
+      },
       { status: 200, headers: corsHeaders() },
     );
   } catch (error) {

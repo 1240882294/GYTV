@@ -12,6 +12,7 @@ export interface PlayRecord {
   total_time: number; // 总进度（秒）
   save_time: number; // 记录保存时间（时间戳）
   search_title: string; // 搜索时使用的标题
+  content_key?: string; // 内容唯一标识（标题+年份），用于跨源去重，只保留一条观看记录
 }
 
 // 收藏数据结构

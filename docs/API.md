@@ -88,8 +88,8 @@
 
 | 方法 | 路径 | 参数 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/playrecords` | — | 全部观看记录 |
-| POST | `/api/playrecords` | `{ key, record }` | 新增/更新一条记录；`key` 为 `source+id` 组合编码 |
+| GET | `/api/playrecords` | — | 全部观看记录，按 `content_key` 去重（同内容只返回最新一条，并附带归一化 `content_key`） |
+| POST | `/api/playrecords` | `{ key, record }` | 新增/更新一条记录；`key` 为 `source+id`。服务端按 `content_key`（标题+年份归一化）删除同一内容在其它源下的旧记录，只保留新写入的这一条；响应 `{ success, key, content_key, replaced[] }` |
 | DELETE | `/api/playrecords?key=` | `key` | 删除记录 |
 | GET | `/api/favorites` | `key?` | 传 `key` 返回单条，否则返回全部收藏 |
 | POST | `/api/favorites` | `{ key, favorite }`（同现有实现） | 新增/更新收藏 |
@@ -180,5 +180,6 @@
 1. 启动时 `GET /api` 探活 + 读取 `version`，再 `POST /api/login` 拿 `auth` Cookie。
 2. 用 `GET /api/search/resources` 拉取可用源并做本地缓存；搜索优先用 `/api/search/one` 按源并发，或直接 `/api/search` 聚合。
 3. 播放链路：`/api/detail` → `/api/playback/resolve` → `/api/proxy/m3u8-filter`（签名地址由服务端在 detail/resolve 结果中给出，客户端原样请求即可）。
-4. 观看进度用 `/api/playrecords` 及时上报；结束/切换剧集时写入 `key` 与 `record`。
+4. 观看进度用 `/api/playrecords` 上报：服务端按 `content_key` 跨源覆盖（同一内容只留一条记录）。原生客户端防呆约定：画面渲染后累计观看满 15 秒才首次写入，之后每 15 秒及暂停/退出（已满 15 秒）写入；切换源重置计时，未满 15 秒秒退不写入，保留原记录。`record.content_key` 可显式传入，算法见 `docs/PLAYBACK.md` 与 `src/lib/play-record-dedupe.ts`。
+5. 拉流、去广告、片源聚合与择优排序的完整实现说明见 `docs/PLAYBACK.md`。
 5. 更新检查固定走 `/api/ota/check?platform=tv|mobile&current=<version>`，下载使用返回的 `assets[].downloadUrl`（已指向本机服务器，无需直连 GitHub）。
