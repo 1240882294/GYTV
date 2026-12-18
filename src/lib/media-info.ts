@@ -239,6 +239,77 @@ function pickSuggestId(
   return scored.length > 0 ? scored[0].id : 0;
 }
 
+type RexxarSubjectItem = {
+  target?: {
+    id?: string;
+    title?: string;
+    year?: string;
+  };
+  target_type?: string;
+};
+
+/** 豆瓣移动端 rexxar 搜索（无需 apikey，容器/服务器环境可稳定访问），返回影视 subject 列表。 */
+async function fetchRexxarSubjects(
+  query: string,
+  type: 'movie' | 'tv',
+): Promise<RexxarSubjectItem[]> {
+  try {
+    const res = await fetch(
+      `https://m.douban.com/rexxar/api/v2/search/subjects?q=${encodeURIComponent(query)}&type=${type}`,
+      {
+        headers: {
+          Accept: 'application/json, text/plain, */*',
+          'User-Agent':
+            'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+          Referer: 'https://m.douban.com/',
+        },
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      subjects?: { items?: RexxarSubjectItem[] };
+    };
+    const items = json?.subjects?.items;
+    return Array.isArray(items) ? items : [];
+  } catch {
+    return [];
+  }
+}
+
+function pickRexxarId(
+  items: RexxarSubjectItem[],
+  normalizedTitle: string,
+  normalizedYear: string,
+): number {
+  const scored = items
+    .map((item) => {
+      const t = item.target || {};
+      if (item.target_type && item.target_type !== 'movie' && item.target_type !== 'tv') {
+        return { id: 0, score: -1 };
+      }
+      const itemTitle = normalizeMediaTitle(t.title || '');
+      const itemYear = extractMediaYear(t.year || '');
+      const id = parseInt(String(t.id || '0'), 10);
+      if (!Number.isFinite(id) || id <= 0) return { id: 0, score: -1 };
+      let score = 0;
+      if (itemTitle === normalizedTitle) score += 100;
+      else if (isMediaTitleMatch(itemTitle, normalizedTitle)) score += 60;
+      else return { id: 0, score: -1 };
+      if (normalizedYear && itemYear) {
+        score += itemYear === normalizedYear ? 40 : -30;
+      } else if (!normalizedYear && itemYear) {
+        // 未提供年份时，优先已上映/已播出的条目，避免匹配到同名未上映项目
+        const y = parseInt(itemYear, 10);
+        score += Number.isFinite(y) && y <= new Date().getFullYear() + 1 ? 8 : 0;
+      }
+      return { id, score };
+    })
+    .filter((x) => x.id > 0)
+    .sort((a, b) => b.score - a.score);
+  return scored.length > 0 ? scored[0].id : 0;
+}
+
 async function resolveDoubanId(
   title: string,
   year: string,
@@ -252,7 +323,18 @@ async function resolveDoubanId(
       cacheKey,
       24 * 3600,
       async () => {
-        // 1) 旧版 v2/search API（部分环境可用）
+        // 1) 豆瓣移动端 rexxar 搜索（容器环境实测可用，电影+剧集一起评分）
+        const [movieItems, tvItems] = await Promise.all([
+          fetchRexxarSubjects(title.trim(), 'movie'),
+          fetchRexxarSubjects(title.trim(), 'tv'),
+        ]);
+        const rexxarId = pickRexxarId(
+          movieItems.concat(tvItems),
+          normalizedTitle,
+          normalizedYear,
+        );
+        if (rexxarId > 0) return rexxarId;
+        // 2) 旧版 v2/search API（部分环境可用）
         try {
           const data = (await callDoubanProxy('movie/search', {
             q: title.trim(),
@@ -275,7 +357,7 @@ async function resolveDoubanId(
         } catch {
           // v2/search 返回 400/code 999 时降级到 subject_suggest
         }
-        // 2) 网页搜索建议接口兜底
+        // 3) 网页搜索建议接口兜底
         const items = await fetchDoubanSuggest(title.trim());
         return pickSuggestId(items, normalizedTitle, normalizedYear);
       },

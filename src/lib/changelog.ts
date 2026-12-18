@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.2',
+    date: '2026-12-19',
+    added: [],
+    changed: [
+      '🔎 /api/media/info 标题解析改用豆瓣移动端 rexxar 搜索（电影+剧集合并评分，优先已上映/已播出且标题年份匹配的条目），实测「以他人之名」→ 8.5 分/16 位演职员/20 条短评，「仙逆」→ 仙逆 第一季 2023，全部可正常返回',
+    ],
+    fixed: [],
+  },
+  {
     version: '2.3.1',
     date: '2026-12-19',
     added: [],
