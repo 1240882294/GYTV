@@ -261,11 +261,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
      * 注意：不再手动触发 NProgress，缓存系统足够快
      */
     const handleClick = useCallback(() => {
-      if (origin === 'live' && actualSource && actualId) {
-        // 直播内容跳转到直播页面
-        const url = `/live?source=${actualSource.replace('live_', '')}&id=${actualId.replace('live_', '')}`;
-        router.push(url);
-      } else if (
+      if (
         from === 'douban' ||
         (isAggregate && !actualSource && !actualId)
       ) {
@@ -298,11 +294,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
 
     // 新标签页播放处理函数
     const handlePlayInNewTab = useCallback(() => {
-      if (origin === 'live' && actualSource && actualId) {
-        // 直播内容跳转到直播页面
-        const url = `/live?source=${actualSource.replace('live_', '')}&id=${actualId.replace('live_', '')}`;
-        window.open(url, '_blank');
-      } else if (
+      if (
         from === 'douban' ||
         (isAggregate && !actualSource && !actualId)
       ) {

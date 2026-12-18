@@ -7,7 +7,6 @@ import {
   Home,
   Library,
   Menu,
-  Radio,
   Search,
   Star,
   Tv,
@@ -162,11 +161,6 @@ const Sidebar = ({ onToggle, activePath = '/' }: SidebarProps) => {
       icon: Clover,
       label: '综艺',
       href: '/douban?type=show',
-    },
-    {
-      icon: Radio,
-      label: '直播',
-      href: '/live',
     },
   ]);
 

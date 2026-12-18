@@ -80,7 +80,7 @@ describe('request protocol detection', () => {
   });
 
   it('combines forwarded host and forwarded port for non-standard HTTPS ports', () => {
-    const request = requestLike('http://127.0.0.1:3000/api/tvbox/config', {
+    const request = requestLike('http://127.0.0.1:3000/api/login', {
       'x-forwarded-proto': 'https',
       'x-forwarded-host': 'tv.example.com',
       'x-forwarded-port': '8443',
@@ -94,7 +94,7 @@ describe('request protocol detection', () => {
   });
 
   it('uses a matching Host port when X-Forwarded-Host omits it', () => {
-    const request = requestLike('http://127.0.0.1:3000/api/tvbox/config', {
+    const request = requestLike('http://127.0.0.1:3000/api/login', {
       'x-forwarded-proto': 'https',
       'x-forwarded-host': 'tv.example.com',
       host: 'tv.example.com:8443',

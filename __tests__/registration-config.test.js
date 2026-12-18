@@ -50,7 +50,6 @@ function createStoredConfig(registrationSettings = {}) {
     },
     SourceConfig: [],
     CustomCategories: [],
-    LiveConfig: [],
     PanSouConfig: {
       activeNodeId: 'node',
       nodes: [

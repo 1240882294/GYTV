@@ -11,7 +11,6 @@ import {
   Film,
   Home,
   Library,
-  Radio,
   Search,
   Tv,
 } from 'lucide-react';
@@ -121,15 +120,6 @@ const BASE_NAV_ITEMS: NavItem[] = [
     doubanType: 'show',
     openInNewTab: false,
   },
-  {
-    key: 'live',
-    href: '/live',
-    icon: Radio,
-    label: '\u76f4\u64ad',
-    chip: 'chip-live',
-    type: 'exact',
-    openInNewTab: false,
-  },
 ];
 
 function computeActiveKey(pathname: string, type: string | null): string {
@@ -146,8 +136,6 @@ function computeActiveKey(pathname: string, type: string | null): string {
       return 'netdisk';
     case '/source-browser':
       return 'source-browser';
-    case '/live':
-      return 'live';
     case '/my-library':
       return 'my-library';
     default:

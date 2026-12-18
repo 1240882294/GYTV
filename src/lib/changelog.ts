@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.0.0',
+    date: '2026-12-19',
+    added: [],
+    changed: [
+      '🗑️ 移除 TVBox 配置能力: 删除后台 TVbox 配置面板、/api/tvbox/* 全部接口、spider.jar 分发与相关工具代码',
+      '📡 直播功能整体下线: 删除后台直播源配置面板、/api/admin/live* 与 /api/live/* 接口、/live 页面、直播流代理接口及导航入口',
+      '🧹 配置模型精简: AdminConfig 移除 LiveConfig 字段，配置文件仅保留点播源与自定义分类',
+    ],
+    fixed: [],
+  },
+  {
     version: '1.5.0',
     date: '2026-06-08',
     added: [

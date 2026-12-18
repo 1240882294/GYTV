@@ -7,7 +7,6 @@ import {
   Film,
   Home,
   Library,
-  Radio,
   Search,
   Star,
   Tv,
@@ -120,14 +119,6 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
       activeTextColor: 'text-white',
       hoverBg: 'hover:bg-amber-500/20',
     },
-    {
-      icon: Radio,
-      label: '直播',
-      href: '/live',
-      activeGradient: 'bg-linear-to-r from-red-500 to-pink-500',
-      activeTextColor: 'text-white',
-      hoverBg: 'hover:bg-red-500/20',
-    },
   ]);
 
   // 动态添加自定义分类
@@ -194,9 +185,6 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
       // 网盘页特殊处理
       if (href === '/netdisk' && decodedActive.startsWith('/netdisk'))
         return true;
-
-      // 直播页特殊处理
-      if (href === '/live' && decodedActive.startsWith('/live')) return true;
 
       // 我的影库特殊处理
       if (href === '/my-library' && decodedActive.startsWith('/my-library')) {
