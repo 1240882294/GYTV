@@ -6,6 +6,7 @@ import {
   isDoubanFetchError,
   resolveServerDoubanProxyConfig,
 } from '@/lib/douban-proxy';
+import { getMediaCache, setMediaCache } from '@/lib/media-cache';
 import { DoubanItem, DoubanResult } from '@/lib/types';
 
 interface DoubanCategoryApiResponse {
@@ -73,6 +74,27 @@ export async function GET(request: Request) {
   });
   const target = `https://m.douban.com/rexxar/api/v2/subject/recent_hot/${kind}?${targetParams.toString()}`;
 
+  const cacheTime = await getCacheTime();
+  const cacheKey = `douban:categories:v1:${kind}|${category}|${type}|${pageLimit}|${pageStart}`;
+  const forceRefresh =
+    searchParams.get('refresh') === '1' || searchParams.get('refresh') === 'true';
+
+  // v2.3.0：服务端内存缓存（TTL 10 分钟，命中直接返回，避免重复请求豆瓣）
+  if (!forceRefresh) {
+    const hit = getMediaCache<DoubanResult>(cacheKey);
+    if (hit) {
+      return NextResponse.json(hit, {
+        headers: {
+          'Cache-Control': `public, max-age=${cacheTime}, s-maxage=${cacheTime}`,
+          'CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
+          'Vercel-CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
+          'Netlify-Vary': 'query',
+          'X-GYTV-Cache': 'hit',
+        },
+      });
+    }
+  }
+
   try {
     const proxyConfig = await resolveServerDoubanProxyConfig(request);
     const doubanResult = await fetchDoubanJson<DoubanCategoryApiResponse>(
@@ -96,13 +118,17 @@ export async function GET(request: Request) {
       list: list,
     };
 
-    const cacheTime = await getCacheTime();
+    if (list.length > 0) {
+      setMediaCache(cacheKey, response, 600);
+    }
+
     return NextResponse.json(response, {
       headers: {
         'Cache-Control': `public, max-age=${cacheTime}, s-maxage=${cacheTime}`,
         'CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
         'Vercel-CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
         'Netlify-Vary': 'query',
+        'X-GYTV-Cache': 'miss',
         'X-DecoTV-Douban-Provider': doubanResult.provider,
         'X-DecoTV-Douban-Duration': doubanResult.durationMs.toString(),
       },

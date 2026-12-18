@@ -2,15 +2,25 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
-import { AdminConfig } from '@/lib/admin.types';
 import { getAuthInfoFromCookie, verifyApiAuth } from '@/lib/auth';
 import { toSimplified } from '@/lib/chinese';
 import { getAvailableApiSites, getConfig } from '@/lib/config';
 import { searchFromApi } from '@/lib/downstream';
+import { mediaCacheConfig, withMediaCache } from '@/lib/media-cache';
 import { yellowWords } from '@/lib/yellow';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic'; // 强制动态渲染，避免构建时静态生成报错
+
+const MAX_SUGGESTION_SITES = 3;
+const SITE_TIMEOUT_MS = 4000;
+const MAX_SUGGESTIONS = 10;
+
+export interface SearchSuggestion {
+  text: string;
+  type: 'exact' | 'related' | 'suggestion';
+  score: number;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -41,24 +51,26 @@ export async function GET(request: NextRequest) {
       console.warn('繁体转简体失败', e);
     }
 
-    // 生成建议
-    const suggestions = await generateSuggestions(
-      config,
-      normalizedQuery,
-      username,
+    const cfg = mediaCacheConfig();
+    const cacheKey = `search:suggest:v2:${normalizedQuery.toLowerCase()}`;
+    const { value: suggestions, cached } = await withMediaCache<
+      SearchSuggestion[]
+    >(cacheKey, cfg.suggestionTtlSeconds, () =>
+      generateSuggestions(config, normalizedQuery, username),
     );
 
     // 从配置中获取缓存时间，如果没有配置则使用默认值300秒（5分钟）
     const cacheTime = config.SiteConfig.SiteInterfaceCacheTime || 300;
 
     return NextResponse.json(
-      { suggestions },
+      { suggestions, cached },
       {
         headers: {
           'Cache-Control': `public, max-age=${cacheTime}, s-maxage=${cacheTime}`,
           'CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
           'Vercel-CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
           'Netlify-Vary': 'query',
+          'X-GYTV-Cache': cached ? 'hit' : 'miss',
         },
       },
     );
@@ -68,54 +80,79 @@ export async function GET(request: NextRequest) {
   }
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error('timeout')), ms),
+    ),
+  ]);
+}
+
+/**
+ * 联想词生成（v2.3.0 起并发查询最多 3 个可用片源，并写入服务端缓存）：
+ * 1. 取每个片源返回的影片标题与拆词结果
+ * 2. 按与输入词的匹配程度打分（完全匹配 > 前后缀 > 包含）
+ * 3. 去重后返回最多 10 条
+ */
 async function generateSuggestions(
-  config: AdminConfig,
+  config: Awaited<ReturnType<typeof getConfig>>,
   query: string,
   username: string,
-): Promise<
-  Array<{
-    text: string;
-    type: 'exact' | 'related' | 'suggestion';
-    score: number;
-  }>
-> {
+): Promise<SearchSuggestion[]> {
   const queryLower = query.toLowerCase();
-
   const apiSites = await getAvailableApiSites(username);
+  const disableYellowFilter = config.SiteConfig.DisableYellowFilter;
+
   let realKeywords: string[] = [];
 
   if (apiSites.length > 0) {
-    // 取第一个可用的数据源进行搜索
-    const firstSite = apiSites[0];
-    const results = await searchFromApi(firstSite, query);
+    const sites = apiSites
+      .filter((site) => !(disableYellowFilter && site.is_adult))
+      .slice(0, MAX_SUGGESTION_SITES);
 
-    realKeywords = Array.from(
-      new Set(
-        results
-          .filter((r: any) => {
-            // 成人内容过滤
-            if (!config.SiteConfig.DisableYellowFilter) {
-              if (firstSite.is_adult) return false;
-              const typeName = r.type_name || '';
-              if (yellowWords.some((word: string) => typeName.includes(word)))
-                return false;
-            }
-            return true;
-          })
-          .map((r: any) => r.title)
-          .filter(Boolean)
-          .flatMap((title: string) => title.split(/[ -:：·、-]/))
-          .filter(
-            (w: string) => w.length > 1 && w.toLowerCase().includes(queryLower),
-          ),
+    const settled = await Promise.allSettled(
+      sites.map((site) =>
+        withTimeout(searchFromApi(site, query), SITE_TIMEOUT_MS),
       ),
-    ).slice(0, 8);
+    );
+
+    const candidates: string[] = [];
+    settled.forEach((result, index) => {
+      if (result.status !== 'fulfilled') return;
+      const site = sites[index];
+      const list = Array.isArray(result.value) ? result.value : [];
+      list.forEach((r: any) => {
+        const title = String(r?.title || '').trim();
+        if (!title) return;
+        const typeName = String(r?.type_name || '');
+        if (
+          !disableYellowFilter &&
+          (site.is_adult ||
+            yellowWords.some((word: string) => typeName.includes(word)))
+        ) {
+          return;
+        }
+        if (title.length <= 24 && title.toLowerCase().includes(queryLower)) {
+          candidates.push(title);
+        }
+        title
+          .split(/[ -:：·、]/)
+          .filter(
+            (word: string) =>
+              word.length > 1 && word.toLowerCase().includes(queryLower),
+          )
+          .forEach((word: string) => candidates.push(word));
+      });
+    });
+
+    realKeywords = Array.from(new Set(candidates)).slice(0, 16);
   }
 
   // 根据关键词与查询的匹配程度计算分数，并动态确定类型
-  const realSuggestions = realKeywords.map((word) => {
+  const realSuggestions: SearchSuggestion[] = realKeywords.map((word) => {
     const wordLower = word.toLowerCase();
-    const queryWords = queryLower.split(/[ -:：·、-]/);
+    const queryWords = queryLower.split(/[ -:：·、]/);
 
     // 计算匹配分数：完全匹配得分更高
     let score = 1.0;
@@ -131,7 +168,7 @@ async function generateSuggestions(
     }
 
     // 根据匹配程度确定类型
-    let type: 'exact' | 'related' | 'suggestion' = 'related';
+    let type: SearchSuggestion['type'] = 'related';
     if (score >= 2.0) {
       type = 'exact';
     } else if (score >= 1.5) {
@@ -157,5 +194,5 @@ async function generateSuggestions(
     return typePriority[b.type] - typePriority[a.type];
   });
 
-  return sortedSuggestions;
+  return sortedSuggestions.slice(0, MAX_SUGGESTIONS);
 }

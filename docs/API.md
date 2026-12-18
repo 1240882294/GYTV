@@ -1,4 +1,4 @@
-# GYTV 服务端 API 参考（v2.x）
+# GYTV 服务端 API 参考（v2.3.0）
 
 本文档面向 GYTV 手机端 / TV 端原生客户端开发，覆盖服务端当前全部 HTTP 接口。接口清单与源码一一对应（`src/app/api/**/route.ts`），每次服务端改动都需同步更新本文件。
 
@@ -22,6 +22,11 @@
 | 跳过片头片尾 | `/api/skipconfigs`、`/api/skip-presets` |
 | 弹幕 | `/api/danmu-external`、`/api/danmu-external/search` |
 | 豆瓣 / TMDB 榜单与元数据 | `/api/douban*`、`/api/tmdb` |
+| 首页聚合（热门电影/剧集/综艺/今日新番） | `GET /api/home`（v2.3.0） |
+| 节目信息 + 演职员 + 精彩短评 + 推荐 | `GET /api/media/info`（v2.3.0） |
+| 用户列表（用户管理） | `GET /api/users` + `POST /api/admin/user`（v2.3.0） |
+| 联想搜索建议 | `GET /api/search/suggestions?q=`（v2.3.0 起并发 3 源 + 服务端缓存） |
+| 服务端缓存统计 / 清空（管理员） | `GET / DELETE /api/cache/stats`（v2.3.0） |
 | 私有影库（Jellyfin/Emby 等） | `/api/private-library/*` |
 | 网盘搜索 | `/api/pansou*` |
 | 远程更新（OTA） | `/api/ota/check`、`/api/ota/download`、`/api/ota/manifest`，详见 `docs/OTA.md` |
@@ -55,6 +60,7 @@
 | GET | `/api/search/resources` | `adult`, `filter` | 当前用户可用的视频源数组：`[{ key, name, api, detail?, is_adult?, disable_ad_filter? }]` |
 | GET | `/api/skip-presets` | — | 跳过片头片尾预设 |
 | POST | `/api/skip-presets` | `{ presets }` | 保存预设 |
+| GET | `/api/users` | — | v2.3.0 用户列表（需登录）：`{ ok, current, canManage, users:[{ username, role:'owner'|'admin'|'user', banned, isCurrent }] }`；不返回密码；localstorage 模式仅返回当前固定账号且 `canManage=false`。添加/删除用户仍调用 `POST /api/admin/user`（`action:'add'` 需 `targetUsername`,`targetPassword`；`action:'deleteUser'` 需 `targetUsername`，仅 owner/admin 可执行） |
 
 内容模式与画质筛选参数（贯穿搜索/详情/首页接口）：
 
@@ -69,7 +75,7 @@
 | GET | `/api/search` | `q`（必填）、`adult`、`filter`、画质参数 | 聚合搜索全部可用源，返回 `{ results: [...], normalizedQuery }`；`results` 内每个分组含 `source` 信息与 `list` 条目（标题、年份、海报、`episodes` 等） |
 | GET | `/api/search/one` | `q`、`resourceId`（均为必填） | 只搜索单个源，OrionTV 兼容；返回 `{ result, error? }` |
 | GET | `/api/search/resources` | 同上 | 源列表 |
-| GET | `/api/search/suggestions` | `q` | 搜索建议词 |
+| GET | `/api/search/suggestions` | `q` | 搜索建议词 `{ suggestions:[{ text, type, score }], cached }`；v2.3.0 起并发查询最多 3 个片源并写服务端缓存（默认 120 秒） |
 | GET | `/api/search/ws` | `q` | WebSocket 风格的流式搜索（SSE/流响应），用于边搜边展示 |
 | GET | `/api/detail` | `source`、`id` | 资源详情与剧集列表；`source` 为源 key 或 `private_library`。返回对象含 `title/episodes/...`，`Cache-Control: private, max-age=30` |
 | GET | `/api/playback/resolve` | `source`、`url` | 解析真实播放地址（处理跳转、签名、m3u8）；已是本服务签名代理地址时原样返回不二次包裹 |
@@ -77,7 +83,9 @@
 | GET | `/api/proxy/m3u8-filter` | `url`、`sig`、`referer?`、`adfilter?` | m3u8 广告过滤与重写代理；内部调用需带签名（服务端下发播放地址时生成） |
 | GET/HEAD | `/api/proxy/m3u8-asset` | `url`、`sig`、`kind=segment|key`、`referer?` | 过滤后 m3u8 的切片/密钥代理，带签名校验 |
 | GET | `/api/proxy/cms` | `url`、`adult?`、`filter?` | 通用 CMS/JSON 接口代理（带域名白名单） |
-| GET | `/api/image-proxy` | `url` | 图片代理，解决海报/封面跨域与防盗链 |
+| GET | `/api/image-proxy` | `url` | 图片代理，解决海报/封面跨域与防盗链；v2.3.0 起带服务端图片缓存（LRU + 容量上限，响应头 `X-GYTV-Cache: hit|miss`） |
+| GET | `/api/home` | `limit?`（默认 24，最大 50）、`refresh=1?` | v2.3.0 首页聚合：`{ ok, cached, cacheAgeSeconds, hotMovies[], hotTvShows[], hotVarietyShows[], bangumiToday[], bangumiWeekday, updatedAt }`；每项 `{ id, title, poster, posterProxy, rate, year }`，`posterProxy` 为服务端 `/api/image-proxy` 地址；服务端缓存默认 300 秒 |
+| GET | `/api/media/info` | `title?`、`year?`、`doubanId?`、`tmdbId?`、`comments=0?`、`recommends=0?`（`title`/`doubanId` 至少一个） | v2.3.0 节目信息：`{ ok, cached, source:'douban'|'tmdb'|'none', doubanId, tmdbId, tmdbType, title, originalTitle, year, poster, posterProxy, rating, ratingCount, genres[], countries[], durations[], directors[{name,avatar,role}], casts[{name,avatar,role}], tags[], summary, recommends[{id,title,poster,year,rate}], comments[{id,author,avatar,stars,date,content,usefulCount}], commentsTotal }`；豆瓣优先、TMDB 兜底；服务端缓存默认 1800 秒 |
 | GET | `/api/download/ffmpeg` | `id` | FFmpeg 下载任务查询/创建（GET/POST） |
 | GET | `/api/download/ffmpeg/file` | `id` | 下载已转码文件 |
 | GET | `/api/download/proxy` | `url`、`ua?`、`referer?`、`origin?`、`playlist?` | 下载代理 |
@@ -107,7 +115,7 @@
 | --- | --- | --- |
 | GET | `/api/douban` | `type`（movie/tv/show/anime…）、`tag`、`pageStart`、`pageSize` |
 | GET | `/api/douban/recommends` | `category`/`kind`/`label`/`platform`/`region`/`sort`/`year`/`start`/`limit`/`format` |
-| GET | `/api/douban/categories` | `type`、`kind`、`category`、`start`、`limit` |
+| GET | `/api/douban/categories` | `type`、`kind`、`category`、`start`、`limit`、`refresh=1?` | v2.3.0 起服务端缓存 600 秒，响应头 `X-GYTV-Cache: hit|miss` |
 | GET | `/api/douban/proxy` | `type`、`path` —— 豆瓣接口/图片代理 |
 | GET | `/api/douban/health` | `target`、`proxyType`、`proxyUrl` —— 代理健康检查 |
 | GET | `/api/tmdb` | `action`、`type`、`id`、`query`、`page`、`season`、`episode` |
@@ -165,7 +173,8 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/cron` | 定时任务：刷新订阅配置、刷新播放记录/收藏（`vercel.json` 或外部 crontab 调用）。v2.0.0 起不再包含直播源刷新 |
-| GET | `/api/logout` 以外无 | — |
+| GET | `/api/cache/stats` | v2.3.0 查看服务端缓存统计（`media`/`image` 的 entries、bytes、maxBytes、hits、misses、evictions、hitRate 与生效配置），需 owner/admin |
+| DELETE | `/api/cache/stats` | v2.3.0 清空服务端 JSON 与图片缓存，需 owner/admin |
 
 ## 10. v2.0.0 已移除的接口（客户端不要依赖）
 
@@ -183,3 +192,5 @@
 4. 观看进度用 `/api/playrecords` 上报：服务端按 `content_key` 跨源覆盖（同一内容只留一条记录）。原生客户端防呆约定：画面渲染后累计观看满 15 秒才首次写入，之后每 15 秒及暂停/退出（已满 15 秒）写入；切换源重置计时，未满 15 秒秒退不写入，保留原记录。`record.content_key` 可显式传入，算法见 `docs/PLAYBACK.md` 与 `src/lib/play-record-dedupe.ts`。
 5. 拉流、去广告、片源聚合与择优排序的完整实现说明见 `docs/PLAYBACK.md`。
 5. 更新检查固定走 `/api/ota/check?platform=tv|mobile&current=<version>`，下载使用返回的 `assets[].downloadUrl`（已指向本机服务器，无需直连 GitHub）。
+6. v2.3.0 原生端首页/详情/用户管理：`GET /api/home` 拉取首页热门区；`GET /api/media/info?title=&year=&doubanId=` 拉取节目信息、演职员与短评；`GET /api/users` 拉取用户列表，切换用户 = 用目标用户名 `POST /api/login`，删除/添加用户 = `POST /api/admin/user`。Web 端各功能摸查见 `docs/WEB-FEATURES.md`。
+7. 海报/头像等图片统一通过 `posterProxy`（`/api/image-proxy?url=...`）拉取，服务端会缓存；原生客户端可再把图片落入本地 LRU 缓存（容量上限自动淘汰）。

@@ -2,10 +2,13 @@ import { NextResponse } from 'next/server';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
+import { getImageCache, setImageCache } from '@/lib/media-cache';
+
 export const runtime = 'nodejs';
 
 const IMAGE_PROXY_TIMEOUT_MS = 8000;
 const IMAGE_CACHE_SECONDS = 15720000;
+const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
 
@@ -152,41 +155,24 @@ function looksLikeImage(buffer: Uint8Array): boolean {
   );
 }
 
-function rebuildStream(
-  firstChunk: Uint8Array | undefined,
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      if (firstChunk) {
-        controller.enqueue(firstChunk);
-      }
-
-      const pump = (): void => {
-        reader
-          .read()
-          .then(({ done, value }) => {
-            if (done) {
-              controller.close();
-              return;
-            }
-            if (value) {
-              controller.enqueue(value);
-            }
-            pump();
-          })
-          .catch((error) => controller.error(error));
-      };
-
-      pump();
-    },
-    cancel() {
-      return reader.cancel();
-    },
-  });
+function buildImageHeaders(contentType: string, cacheState: 'hit' | 'miss'): Headers {
+  const headers = new Headers();
+  headers.set('Content-Type', contentType);
+  headers.set(
+    'Cache-Control',
+    `public, max-age=${IMAGE_CACHE_SECONDS}, s-maxage=${IMAGE_CACHE_SECONDS}, immutable`,
+  );
+  headers.set('CDN-Cache-Control', `public, s-maxage=${IMAGE_CACHE_SECONDS}`);
+  headers.set(
+    'Vercel-CDN-Cache-Control',
+    `public, s-maxage=${IMAGE_CACHE_SECONDS}`,
+  );
+  headers.set('Netlify-Vary', 'query');
+  headers.set('X-GYTV-Cache', cacheState);
+  return headers;
 }
 
-// OrionTV 兼容接口
+// OrionTV 兼容接口（v2.3.0 起增加服务端内存缓存：海报/剧照按 LRU + 容量上限缓存）
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const imageUrl = searchParams.get('url');
@@ -205,6 +191,15 @@ export async function GET(request: Request) {
       400,
       error instanceof Error ? error.message : undefined,
     );
+  }
+
+  const cacheKey = parsedUrl.toString();
+  const cached = getImageCache(cacheKey);
+  if (cached) {
+    return new Response(Buffer.from(cached.data), {
+      status: 200,
+      headers: buildImageHeaders(cached.contentType, 'hit'),
+    });
   }
 
   const controller = new AbortController();
@@ -233,35 +228,32 @@ export async function GET(request: Request) {
       return jsonError('Image response has no body', 502);
     }
 
-    const reader = imageResponse.body.getReader();
-    const first = await reader.read();
-    const firstChunk = first.value;
+    const declaredSize = Number(imageResponse.headers.get('content-length') || 0);
+    if (declaredSize > IMAGE_MAX_BYTES) {
+      return jsonError('Upstream image is too large', 413);
+    }
 
-    if (!contentType && firstChunk && !looksLikeImage(firstChunk)) {
-      await reader.cancel().catch(() => undefined);
+    const buffer = new Uint8Array(await imageResponse.arrayBuffer());
+    if (buffer.byteLength === 0) {
+      return jsonError('Image response has no body', 502);
+    }
+    if (buffer.byteLength > IMAGE_MAX_BYTES) {
+      return jsonError('Upstream image is too large', 413);
+    }
+
+    if (!contentType && !looksLikeImage(buffer)) {
       return jsonError('Upstream response is not a recognizable image', 415);
     }
 
-    const headers = new Headers();
-    headers.set('Content-Type', contentType || 'application/octet-stream');
-    headers.set(
-      'Cache-Control',
-      `public, max-age=${IMAGE_CACHE_SECONDS}, s-maxage=${IMAGE_CACHE_SECONDS}, immutable`,
-    );
-    headers.set('CDN-Cache-Control', `public, s-maxage=${IMAGE_CACHE_SECONDS}`);
-    headers.set(
-      'Vercel-CDN-Cache-Control',
-      `public, s-maxage=${IMAGE_CACHE_SECONDS}`,
-    );
-    headers.set('Netlify-Vary', 'query');
+    const finalContentType = contentType || 'image/jpeg';
+    if (looksLikeImage(buffer)) {
+      setImageCache(cacheKey, buffer, finalContentType);
+    }
 
-    return new Response(
-      rebuildStream(first.done ? undefined : firstChunk, reader),
-      {
-        status: 200,
-        headers,
-      },
-    );
+    return new Response(Buffer.from(buffer), {
+      status: 200,
+      headers: buildImageHeaders(finalContentType, 'miss'),
+    });
   } catch (error) {
     const aborted =
       error instanceof DOMException && error.name === 'AbortError';

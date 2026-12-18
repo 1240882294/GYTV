@@ -165,6 +165,10 @@ function isPublicModeAllowedPath(pathname: string): boolean {
     '/api/source-browser',
     '/api/danmu-external',
     '/api/ota',
+    '/api/home',
+    '/api/media',
+    '/api/users',
+    '/api/cache',
   ];
 
   return publicApis.some((path) => pathname.startsWith(path));

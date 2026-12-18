@@ -11,6 +11,24 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.0',
+    date: '2026-12-19',
+    added: [
+      '🧩 服务端内存缓存层（TTL + LRU + 容量上限）：新增 src/lib/media-cache.ts，JSON 与图片两套缓存，容量/时长可通过 MEDIA_CACHE_* / IMAGE_CACHE_* 环境变量调整',
+      '🏠 首页聚合接口 GET /api/home：热门电影、热门剧集、热门综艺、今日新番（与 Web 首页同源），供手机端 / TV 端原生首页',
+      '🎬 节目信息接口 GET /api/media/info：标题、年份、评分、类型、地区、时长、简介、海报、演职员、精彩短评、相关推荐（豆瓣优先，TMDB 兜底）',
+      '👥 用户列表接口 GET /api/users：供手机端 / TV 端「用户管理」使用，只返回用户名/角色/封禁/是否当前，不返回密码',
+      '📊 缓存统计接口 GET / DELETE /api/cache/stats：查看或清空服务端缓存（需管理员）',
+      '🔍 联想搜索增强：/api/search/suggestions 并发查询最多 3 个片源并写入服务端缓存（默认 120 秒）',
+      '📄 新增 docs/WEB-FEATURES.md：Web 端首页热门、集数拉取、切换源、节目信息/评论、播放缓冲实现摸查报告',
+    ],
+    changed: [
+      '🖼️ /api/image-proxy 增加服务端图片缓存（默认 64MB 上限，LRU 自动淘汰，响应头 X-GYTV-Cache: hit/miss），Web 与原生端海报加载更快',
+      '🔥 /api/douban/categories 增加服务端缓存（默认 600 秒），支持 ?refresh=1 强制刷新',
+    ],
+    fixed: [],
+  },
+  {
     version: '2.2.1',
     date: '2026-12-19',
     added: [],
