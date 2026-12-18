@@ -1,12 +1,15 @@
 <!-- markdownlint-disable MD033 MD026 MD034 -->
 
 <h1 align="center">
-  <img src="public/logo.png" alt="DecoTV Logo" width="160" style="margin-bottom: 12px;" />
+  <img src="public/logo.png" alt="GYTV Logo" width="160" style="margin-bottom: 12px;" />
   <br />
-  DecoTV
+  GYTV
 </h1>
 
-> 🎬 **DecoTV** 是一个开箱即用的、跨平台的影视聚合播放器。它基于 **Next.js 16** + **Tailwind&nbsp;CSS 4** + **TypeScript 5** 构建，支持多资源搜索、在线播放、收藏同步、播放记录、云端存储，让你可以随时随地畅享海量免费影视内容。**支持本地无数据库模式、CMS 全量代理、隐私纵深防御等企业级特性。**
+> 🚀 **GYTV 专属镜像**：`ghcr.io/1240882294/gytv:latest`（多架构 `linux/amd64` + `linux/arm64`，匿名可拉取）  
+> 本仓库是 [Decohererk/DecoTV](https://github.com/Decohererk/DecoTV) 的镜像与二次开发版本，当前服务端版本 **v2.1.0**：已移除服务端 TVBox 与直播功能，新增远程更新代理（OTA，见 [docs/OTA.md](./docs/OTA.md)）；独立客户端仓库为 [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) 与 [GYTV-TV](https://github.com/1240882294/GYTV-TV)。
+>
+> 🎬 **GYTV**（基于 **DecoTV**）是一个开箱即用的、跨平台的影视聚合播放器。它基于 **Next.js 16** + **Tailwind&nbsp;CSS 4** + **TypeScript 5** 构建，支持多资源搜索、在线播放、收藏同步、播放记录、云端存储，让你可以随时随地畅享海量免费影视内容。**支持本地无数据库模式、CMS 全量代理、隐私纵深防御等企业级特性。**
 
 <div align="center">
 
@@ -43,7 +46,7 @@
 
 ### ⚠️ 重要提醒
 
-> **注意**：部署后项目为空壳项目，无内置播放源和直播源，需要自行收集配置。  
+> **注意**：部署后项目为空壳项目，无内置播放源，需要自行收集配置。  
 > **免责声明**：请不要在 B 站、小红书、微信公众号、抖音、今日头条或其他中国大陆社交平台发布视频或文章宣传本项目，不授权任何"科技周刊/月刊"类项目或站点收录本项目。
 
 ## ✨ 功能特性
@@ -60,7 +63,6 @@
 - 📺 **弹幕功能**：集成弹弹play开放平台，Vercel 部署默认可通过公共中继加载官方弹幕，并支持 TMDB 精确匹配、手动匹配与第三方自定义节点。
 - ☁️ **PanSou 网盘搜索**：支持对接远程 PanSou 节点，提供聚合网盘搜索能力，并可在后台灵活配置节点与鉴权。
 - ⬇️ **视频资源下载能力**：支持浏览器分片下载与服务端 FFmpeg 转存下载，增强任务管理、重试与超时处理。
-- 📡 **灵活直播体验**：支持多直播源配置、分页切换优化与 m3u8/flv/mp4 自动识别处理。
 - 🧠 **豆瓣信息增强**：支持标题反查豆瓣 ID、并行抓取与图片代理，详情页信息更完整。
 - 🎞️ **TMDB 元数据增强**：支持与豆瓣互补的 TMDB 元数据查询，中文优先、英文回退，可为详情页和私人影库补充更稳定的海报、背景图与简介。
 - 🗂️ **私人影库**：支持接入 OpenList / 小雅 Alist / Emby / Jellyfin，在“我的影库”中浏览和播放自有媒体资源，并通过服务端代理保护流地址与鉴权信息。
@@ -69,7 +71,7 @@
 - 🌐 **CMS 全量代理**：根绝 Mixed Content 和 CORS 问题，支持任意第三方源。
 - 🛡️ **隐私纵深防御**：双重熔断机制，从配置到代理层隔离成人内容。
 
-### 注意：部署后项目为空壳项目，无内置播放源和直播源，需要自行收集
+### 注意：部署后项目为空壳项目，无内置播放源，需要自行收集
 
 <details>
   <summary>点击查看项目截图</summary>
@@ -121,31 +123,33 @@
 快速拉取预构建镜像：
 
 ```bash
-docker pull ghcr.io/decohererk/decotv:latest
+docker pull ghcr.io/1240882294/gytv:latest
 ```
 
 若需在外部主机自行构建后再导入至 OpenWrt，请参考指南中的 “获取或构建镜像” 与 “导出并传输” 步骤。
 
 ### 📦 Docker 镜像标签
 
-DecoTV 提供以下 Docker 镜像标签：
+GYTV 镜像（`ghcr.io/1240882294/gytv`）提供以下标签：
 
-| 标签     | 说明         | 使用场景                         |
-| -------- | ------------ | -------------------------------- |
-| `latest` | 最新构建版本 | 总是使用最新代码，包含所有小更新 |
-| `v1.0.0` | 特定版本号   | 固定版本部署，便于版本管理和回滚 |
+| 标签      | 说明                       | 使用场景                                   |
+| --------- | -------------------------- | ------------------------------------------ |
+| `latest`  | 最新构建版本（当前 v2.1.0） | 总是使用最新代码，包含所有小更新           |
+| `v2.1.0`  | 特定版本号                 | 新增 OTA 远程更新代理与 API 文档，推荐固定 |
+| `v2.0.0`  | 特定版本号                 | 移除服务端 TVBox 与直播功能                |
+| `v1.5.0`  | 特定版本号                 | 上游 v1.5.0 原样镜像                       |
 
 **推荐使用方式**：
 
 ```bash
 # 方式1：使用 latest 标签（自动获取最新更新）
-docker pull ghcr.io/decohererk/decotv:latest
+docker pull ghcr.io/1240882294/gytv:latest
 
 # 方式2：使用特定版本号（生产环境推荐）
-docker pull ghcr.io/decohererk/decotv:v1.0.0
+docker pull ghcr.io/1240882294/gytv:v2.1.0
 
 # 方式3：回滚到旧版本
-docker pull ghcr.io/decohererk/decotv:v0.9.0
+docker pull ghcr.io/1240882294/gytv:v2.0.0
 ```
 
 **版本号标签优势**：
@@ -159,9 +163,9 @@ docker pull ghcr.io/decohererk/decotv:v0.9.0
 
 ### 访问协议与反向代理
 
-DecoTV 支持直接通过 Docker 端口映射在局域网 HTTP 地址访问，例如 `http://192.168.1.10:3000`。这种场景下登录 Cookie 不会设置 `Secure` 属性，浏览器可以正常保存认证状态。
+GYTV 支持直接通过 Docker 端口映射在局域网 HTTP 地址访问，例如 `http://192.168.1.10:3000`。这种场景下登录 Cookie 不会设置 `Secure` 属性，浏览器可以正常保存认证状态。
 
-公网部署强烈建议使用 HTTPS。若前面有 Nginx/OpenResty 等反向代理，请确保把外部访问协议传给 DecoTV：
+公网部署强烈建议使用 HTTPS。若前面有 Nginx/OpenResty 等反向代理，请确保把外部访问协议传给 GYTV：
 
 ```nginx
 proxy_set_header Host $http_host;
@@ -171,14 +175,14 @@ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
-DecoTV 会根据请求 URL、`X-Forwarded-Proto`、`X-Forwarded-Host` 或标准 `Forwarded` 头判断实际协议和外部访问域名。使用 `https://域名:非443端口` 反代时，务必传递带端口的 `$http_host`，否则浏览器后续请求 m3u8 代理地址时会丢端口。HTTPS 访问会设置 `Secure` Cookie；HTTP 局域网直连和 HTTP 反代不会设置 `Secure` Cookie。不要仅依赖容器内的 `NODE_ENV=production` 判断访问协议。
+GYTV 会根据请求 URL、`X-Forwarded-Proto`、`X-Forwarded-Host` 或标准 `Forwarded` 头判断实际协议和外部访问域名。使用 `https://域名:非443端口` 反代时，务必传递带端口的 `$http_host`，否则浏览器后续请求 m3u8 代理地址时会丢端口。HTTPS 访问会设置 `Secure` Cookie；HTTP 局域网直连和 HTTP 反代不会设置 `Secure` Cookie。不要仅依赖容器内的 `NODE_ENV=production` 判断访问协议。
 
 ### Kvrocks 存储（推荐）
 
 ```yml
 services:
   decotv-core:
-    image: ghcr.io/decohererk/decotv:latest # 或使用 :v1.0.0 固定版本
+    image: ghcr.io/1240882294/gytv:latest # 或使用 :v2.1.0 固定版本
     container_name: decotv-core
     restart: on-failure
     ports:
@@ -212,7 +216,7 @@ volumes:
 ```yml
 services:
   decotv-core:
-    image: ghcr.io/decohererk/decotv:latest # 或使用 :v1.0.0 固定版本
+    image: ghcr.io/1240882294/gytv:latest # 或使用 :v2.1.0 固定版本
     container_name: decotv-core
     restart: on-failure
     ports:
@@ -249,7 +253,7 @@ networks:
 ```yml
 services:
   decotv-core:
-    image: ghcr.io/decohererk/decotv:latest # 或使用 :v1.0.0 固定版本
+    image: ghcr.io/1240882294/gytv:latest # 或使用 :v2.1.0 固定版本
     container_name: decotv-core
     restart: on-failure
     ports:
@@ -274,7 +278,7 @@ docker run -d \
   -p 3000:3000 \
   -v decotv-downloads:/app/.cache/ffmpeg-downloads \
   -e PASSWORD=你的管理密码 \
-  ghcr.io/decohererk/decotv:latest
+  ghcr.io/1240882294/gytv:latest
 ```
 
 #### Docker Compose
@@ -282,7 +286,7 @@ docker run -d \
 ```yml
 services:
   decotv:
-    image: ghcr.io/decohererk/decotv:latest
+    image: ghcr.io/1240882294/gytv:latest
     container_name: decotv
     restart: unless-stopped
     ports:
@@ -301,7 +305,7 @@ volumes:
 | ----------- | --------------------------------------------------------------------- |
 | ✅ 必需配置 | `PASSWORD` - 管理员登录密码                                           |
 | ❌ 不需要   | `USERNAME`、`NEXT_PUBLIC_STORAGE_TYPE`、任何数据库连接变量            |
-| ❌ 不需要   | `AUTH_SECRET`、`AUTH_URL`（这些是其他认证框架的配置，DecoTV 不使用）  |
+| ❌ 不需要   | `AUTH_SECRET`、`AUTH_URL`（这些是其他认证框架的配置，GYTV 不使用）  |
 | ⚠️ 数据存储 | 所有配置保存在浏览器 localStorage，清除浏览器数据会丢失配置           |
 | ⚠️ 多端同步 | 不支持，每个浏览器独立存储                                            |
 | ⬇️ 下载缓存 | 建议挂载 `/app/.cache/ffmpeg-downloads`，避免容器重建时丢失已转存文件 |
@@ -316,7 +320,7 @@ docker run -d \
   -p 3000:3000 \
   -e NEXT_PUBLIC_AUTH_MODE=public \
   -v decotv-downloads:/app/.cache/ffmpeg-downloads \
-  ghcr.io/decohererk/decotv:latest
+  ghcr.io/1240882294/gytv:latest
 ```
 
 Docker Compose 示例：
@@ -324,7 +328,7 @@ Docker Compose 示例：
 ```yml
 services:
   decotv:
-    image: ghcr.io/decohererk/decotv:latest
+    image: ghcr.io/1240882294/gytv:latest
     container_name: decotv
     restart: unless-stopped
     ports:
@@ -348,7 +352,7 @@ volumes:
 1. **浏览器 Cookie 问题**：尝试清除浏览器 Cookie 后重新登录
 2. **残留数据库配置**：确保没有设置 `REDIS_URL`、`KV_REST_API_URL` 等数据库变量
 3. **反向代理协议头缺失**：如果你通过 Nginx/OpenResty 等反向代理使用 HTTPS，确保正确配置 `X-Forwarded-Proto $scheme`，否则应用可能无法按外部访问协议设置 Cookie
-4. **镜像未更新**：`latest` 镜像重启不会自动拉取新版本，升级前需要先执行 `docker pull ghcr.io/decohererk/decotv:latest`
+4. **镜像未更新**：`latest` 镜像重启不会自动拉取新版本，升级前需要先执行 `docker pull ghcr.io/1240882294/gytv:latest`
 
 **Q: 如何从本地模式迁移到数据库模式？**
 
@@ -403,7 +407,7 @@ custom_category 支持的自定义分类已知如下：
 
 也可输入如 "哈利波特" 效果等同于豆瓣搜索
 
-DecoTV 支持标准的苹果 CMS V10 API 格式。
+GYTV 支持标准的苹果 CMS V10 API 格式。
 
 ## 🔄 自动更新
 
@@ -490,7 +494,7 @@ dockge/komodo 等 docker compose UI 也有自动更新功能
 
 ### 弹幕功能配置
 
-DecoTV 接入 [弹弹play开放平台](https://doc.dandanplay.com/open/) 提供的弹幕库。按照开放平台文档，应用取得的 `AppId` 与 `AppSecret` 需要妥善保管且不得泄露给他人。为避免将共享凭证写入公开代码或镜像，项目提供服务端中继用于部分公开部署场景。
+GYTV 接入 [弹弹play开放平台](https://doc.dandanplay.com/open/) 提供的弹幕库。按照开放平台文档，应用取得的 `AppId` 与 `AppSecret` 需要妥善保管且不得泄露给他人。为避免将共享凭证写入公开代码或镜像，项目提供服务端中继用于部分公开部署场景。
 
 #### 默认接入规则
 
@@ -528,7 +532,7 @@ docker run --env-file .env.docker.local -p 3000:3000 decotv
 
 公开 Docker 镜像不会内置共享 `AppSecret`，也不会默认请求项目公共中继。镜像持有者能够检查镜像内容和运行环境，因此将共享密钥打包进公开镜像无法保证凭证安全。
 
-希望为 Docker 实例统一提供官方弹幕的用户，可以在自己控制的服务器上部署 DecoTV 中继，并为容器指定中继地址：
+希望为 Docker 实例统一提供官方弹幕的用户，可以在自己控制的服务器上部署 GYTV 中继，并为容器指定中继地址：
 
 ```env
 DANDANPLAY_RELAY_URL=https://your-relay.example.com
@@ -542,18 +546,18 @@ Vercel 或其他源码部署也可以使用 `DANDANPLAY_RELAY_URL` 覆盖默认�
 
 ### 网盘搜索（PanSou）配置
 
-DecoTV 的网盘搜索采用远程 PanSou 节点转发模式。推荐先部署 [fish2018/pansou](https://github.com/fish2018/pansou)，确认服务可访问后，在后台 `PanSou 配置` 中填入服务地址（可选填写 Token）。
+GYTV 的网盘搜索采用远程 PanSou 节点转发模式。推荐先部署 [fish2018/pansou](https://github.com/fish2018/pansou)，确认服务可访问后，在后台 `PanSou 配置` 中填入服务地址（可选填写 Token）。
 
 快速示例：
 
 1. 部署 PanSou 服务并确保 `https://your-pansou-domain/api/health` 可访问。
-2. 进入 DecoTV 后台 `PanSou 配置` 页面。
-3. 填写服务地址（例如 `https://your-pansou-domain`）。如果 PanSou 开启 `AUTH_ENABLED=true`，可以直接填写 PanSou 用户名/密码，DecoTV 会自动登录换取 JWT；也可以在 `API Token / 鉴权密钥` 中直接填 JWT，支持填 `Bearer xxx` 或裸 token。
+2. 进入 GYTV 后台 `PanSou 配置` 页面。
+3. 填写服务地址（例如 `https://your-pansou-domain`）。如果 PanSou 开启 `AUTH_ENABLED=true`，可以直接填写 PanSou 用户名/密码，GYTV 会自动登录换取 JWT；也可以在 `API Token / 鉴权密钥` 中直接填 JWT，支持填 `Bearer xxx` 或裸 token。
 4. 先执行连通性测试，再保存配置即可生效。
 
 ### TMDB 元数据增强配置
 
-DecoTV 支持把 TMDB 作为与豆瓣互补的第二元数据来源，尤其适合欧美 / 日韩内容和私人影库场景。
+GYTV 支持把 TMDB 作为与豆瓣互补的第二元数据来源，尤其适合欧美 / 日韩内容和私人影库场景。
 
 快速使用：
 
@@ -570,7 +574,7 @@ DecoTV 支持把 TMDB 作为与豆瓣互补的第二元数据来源，尤其适�
 
 ### 私人影库配置（OpenList / 小雅 Alist / Emby / Jellyfin）
 
-DecoTV 支持在后台接入 OpenList、小雅 Alist、Emby、Jellyfin 等私有媒体服务，配置成功后前台会自动显示“我的影库”入口。
+GYTV 支持在后台接入 OpenList、小雅 Alist、Emby、Jellyfin 等私有媒体服务，配置成功后前台会自动显示“我的影库”入口。
 
 OpenList 快速使用：
 
@@ -595,9 +599,9 @@ OpenList 快速使用：
 Emby / Jellyfin 快速使用：
 
 1. 在 Emby / Jellyfin 管理后台创建 API Key，按需准备用户 ID。
-2. 在 DecoTV 后台添加 `Emby` 或 `Jellyfin` 连接，填写服务地址、API Key，可选填写用户 ID 和媒体库过滤。
+2. 在 GYTV 后台添加 `Emby` 或 `Jellyfin` 连接，填写服务地址、API Key，可选填写用户 ID 和媒体库过滤。
 3. 先测试连接，再保存配置，最后执行扫描或刷新。
-4. 播放时 DecoTV 会通过服务端代理获取流地址，并尝试同步播放进度。
+4. 播放时 GYTV 会通过服务端代理获取流地址，并尝试同步播放进度。
 
 补充说明：
 
@@ -640,7 +644,7 @@ VPS Docker 持久化示例：
 ```yml
 services:
   decotv:
-    image: ghcr.io/decohererk/decotv:latest
+    image: ghcr.io/1240882294/gytv:latest
     ports:
       - '3000:3000'
     environment:
@@ -736,13 +740,9 @@ API 地址: https://your-domain.com?adult=1
 
 </details>
 
-## 🎥 TVbox 配置
-
-具体可见 [TVBox 配置优化说明](https://github.com/Decohererk/DecoTV/blob/main/TVBox%E9%85%8D%E7%BD%AE%E4%BC%98%E5%8C%96%E8%AF%B4%E6%98%8E.md) ,详细功能见/admin 管理页面 **TVbox 配置**
-
 ## 🧑‍💻 用户注册功能
 
-DecoTV 支持用户自助注册功能（可选），适合需要允许用户自行创建账号的场景。
+GYTV 支持用户自助注册功能（可选），适合需要允许用户自行创建账号的场景。
 
 **功能特性**：
 
