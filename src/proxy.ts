@@ -164,6 +164,7 @@ function isPublicModeAllowedPath(pathname: string): boolean {
     '/api/private-library',
     '/api/source-browser',
     '/api/danmu-external',
+    '/api/ota',
   ];
 
   return publicApis.some((path) => pathname.startsWith(path));
@@ -250,6 +251,7 @@ function shouldSkipAuth(pathname: string): boolean {
     '/screenshot.png',
     '/api/proxy/m3u8-filter',
     '/api/proxy/m3u8-asset',
+    '/api/ota',
     '/register', // 允许访问注册页面
   ];
 

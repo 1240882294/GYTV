@@ -11,6 +11,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.1.0',
+    date: '2026-12-19',
+    added: [
+      '📡 远程更新代理（OTA）: 新增 /api/ota/check、/api/ota/download、/api/ota/manifest，由服务器拉取 GitHub Release 安装包并本地缓存分发',
+      '📚 服务端 API 文档: 新增 docs/API.md 与 docs/OTA.md，覆盖全部接口与客户端接入约定',
+    ],
+    changed: [
+      '🔓 OTA 接口加入免登录白名单，支持 Range 断点续传与跨域访问',
+      '🧩 新增 OTA_* 环境变量配置（仓库名、缓存目录、缓存时长、大小上限、预发布开关）',
+    ],
+    fixed: [],
+  },
+  {
     version: '2.0.0',
     date: '2026-12-19',
     added: [],

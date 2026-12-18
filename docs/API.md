@@ -1,0 +1,184 @@
+# GYTV 服务端 API 参考（v2.x）
+
+本文档面向 GYTV 手机端 / TV 端原生客户端开发，覆盖服务端当前全部 HTTP 接口。接口清单与源码一一对应（`src/app/api/**/route.ts`），每次服务端改动都需同步更新本文件。
+
+- 基础地址：`http://<服务器>:3000`（示例 compose 映射 `3030:3000`，对外即 `http://<服务器>:3030`）
+- 数据格式：除代理/下载/流媒体接口外，请求与响应均为 `application/json; charset=utf-8`
+- 时间：UTC ISO 字符串（`2026-12-19T04:00:00.000Z`）
+- 错误格式：`{ "error": "描述" }`（OTA 接口为 `{ ok:false, error:{ code, message } }`）
+
+## 0. 官方客户端可直接使用的基础能力
+
+| 能力 | 接口 |
+| --- | --- |
+| 服务器信息 / 健康检查 | `GET /api` |
+| 登录、登出 | `POST /api/login`、`POST /api/logout` |
+| 资源站列表（可用源） | `GET /api/search/resources` |
+| 聚合搜索 | `GET /api/search?q=`、`GET /api/search/one?q=&resourceId=`、`GET /api/search/ws?q=` |
+| 详情（含播放列表） | `GET /api/detail?source=&id=` |
+| 播放地址解析 / 探测 | `GET /api/playback/resolve?source=&url=`、`GET /api/playback/probe?url=` |
+| 片源代理（广告过滤） | `GET /api/proxy/m3u8-filter?url=`、`GET /api/proxy/m3u8-asset?...` |
+| 观看记录 / 收藏 / 搜索历史 | `/api/playrecords`、`/api/favorites`、`/api/searchhistory` |
+| 跳过片头片尾 | `/api/skipconfigs`、`/api/skip-presets` |
+| 弹幕 | `/api/danmu-external`、`/api/danmu-external/search` |
+| 豆瓣 / TMDB 榜单与元数据 | `/api/douban*`、`/api/tmdb` |
+| 私有影库（Jellyfin/Emby 等） | `/api/private-library/*` |
+| 网盘搜索 | `/api/pansou*` |
+| 远程更新（OTA） | `/api/ota/check`、`/api/ota/download`、`/api/ota/manifest`，详见 `docs/OTA.md` |
+
+## 1. 认证与会话
+
+- 服务端通过 Cookie `auth` 传递会话：值为 URL 编码的 JSON `{ role, username?, signature?, timestamp?, password? }`。
+- 两种部署模式：
+  - 数据库模式（Redis/Upstash）：`POST /api/login` 传 `{ username, password }`，成功返回 `{ ok:true }` 并种 `auth` Cookie。
+  - 本地模式（`NEXT_PUBLIC_STORAGE_TYPE=localstorage` 且无 Redis）：`POST /api/login` 只传 `{ password }`。
+  - 公共模式（`NEXT_PUBLIC_AUTH_MODE=public`）：`/api/login` 直接返回 `{ ok:true, mode:'public' }`；前台接口免登录，按固定 `guest` 命名空间读写用户数据。
+- 原生客户端建议：持久化保存 `auth` Cookie，后续请求带 `Cookie: auth=<value>`。绝大多数业务接口需要该 Cookie；缺失时返回 `401 { "error": "Unauthorized" }`。
+- 免鉴权路径（中间件白名单）：`/api/login`、`/api/register`、`/api/logout`、`/api/ota/*`、`/api/danmu-external`、`/api/douban`、`/api/tmdb`、`/api/image-proxy`、`/api/proxy/cms`、`/api/proxy/m3u8-filter`、`/api/proxy/m3u8-asset`、`/api/server-config` 等（完整列表见 `src/proxy.ts`）。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/login` | 登录；成功后种 `auth` Cookie。失败 `{ ok:false, error:'密码错误' }` |
+| POST | `/api/logout` | 清除 `auth` Cookie |
+| POST | `/api/change-password` | `{ newPassword }`，仅数据库模式；需登录 |
+| GET | `/api/register?action=captcha` | 获取注册验证码 `{ sessionId, image? }`（需开启注册） |
+| POST | `/api/register` | `{ username, password, confirmPassword, sessionId, captcha }` 注册 |
+| GET | `/api/server-config` | 公开的运行时配置（站点名、是否开启注册等） |
+
+## 2. 服务与目录
+
+| 方法 | 路径 | 参数 | 返回/说明 |
+| --- | --- | --- | --- |
+| GET | `/api` | `adult`/`filter` | `{ server, version, siteName, status, user, authenticated, adultFilterEnabled, contentMode, minResolution, storageType }`，OrionTV 兼容 |
+| GET | `/api/version/check` | — | 服务端版本与更新检查信息（数据来自 `VERSION.txt`/`package.json`/`version.json`） |
+| GET | `/api/categories` | `type=movie|tv` | 分类树（配置的自定义分类 + 内置分类） |
+| GET | `/api/search/resources` | `adult`, `filter` | 当前用户可用的视频源数组：`[{ key, name, api, detail?, is_adult?, disable_ad_filter? }]` |
+| GET | `/api/skip-presets` | — | 跳过片头片尾预设 |
+| POST | `/api/skip-presets` | `{ presets }` | 保存预设 |
+
+内容模式与画质筛选参数（贯穿搜索/详情/首页接口）：
+
+- `adult=1|0`、`filter=on|off`，或请求头 `X-Content-Mode: adult|family` —— 控制成人内容过滤
+- `minResolution`（别名 `min_resolution`/`resolution`/`quality`/`minQuality`）：如 `1080p`/`720p`/`4k`
+- `resolutionStrict`（别名 `strictResolution`/`qualityStrict`）：`true` 时严格只保留达到该清晰度的结果
+
+## 3. 搜索、详情与播放
+
+| 方法 | 路径 | 参数 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/search` | `q`（必填）、`adult`、`filter`、画质参数 | 聚合搜索全部可用源，返回 `{ results: [...], normalizedQuery }`；`results` 内每个分组含 `source` 信息与 `list` 条目（标题、年份、海报、`episodes` 等） |
+| GET | `/api/search/one` | `q`、`resourceId`（均为必填） | 只搜索单个源，OrionTV 兼容；返回 `{ result, error? }` |
+| GET | `/api/search/resources` | 同上 | 源列表 |
+| GET | `/api/search/suggestions` | `q` | 搜索建议词 |
+| GET | `/api/search/ws` | `q` | WebSocket 风格的流式搜索（SSE/流响应），用于边搜边展示 |
+| GET | `/api/detail` | `source`、`id` | 资源详情与剧集列表；`source` 为源 key 或 `private_library`。返回对象含 `title/episodes/...`，`Cache-Control: private, max-age=30` |
+| GET | `/api/playback/resolve` | `source`、`url` | 解析真实播放地址（处理跳转、签名、m3u8） |
+| GET | `/api/playback/probe` | `url`、`source?`、`timeoutMs?` | 探测播放地址可用性与清晰度 |
+| GET | `/api/proxy/m3u8-filter` | `url`、`sig`、`referer?`、`adfilter?` | m3u8 广告过滤与重写代理；内部调用需带签名（服务端下发播放地址时生成） |
+| GET/HEAD | `/api/proxy/m3u8-asset` | `url`、`sig`、`kind=segment|key`、`referer?` | 过滤后 m3u8 的切片/密钥代理，带签名校验 |
+| GET | `/api/proxy/cms` | `url`、`adult?`、`filter?` | 通用 CMS/JSON 接口代理（带域名白名单） |
+| GET | `/api/image-proxy` | `url` | 图片代理，解决海报/封面跨域与防盗链 |
+| GET | `/api/download/ffmpeg` | `id` | FFmpeg 下载任务查询/创建（GET/POST） |
+| GET | `/api/download/ffmpeg/file` | `id` | 下载已转码文件 |
+| GET | `/api/download/proxy` | `url`、`ua?`、`referer?`、`origin?`、`playlist?` | 下载代理 |
+| GET | `/api/danmu-external` | `title`（或 `anime_title`）、`episode?`、`year?`、`tmdb_id?`、`anime_id?`、`episode_id?`、`episode_title?`、`force?` | 聚合弹幕（弹弹play 等），返回弹幕列表与匹配信息 |
+| GET | `/api/danmu-external/search` | `keyword` | 弹幕库条目搜索 |
+
+## 4. 用户数据（均需登录）
+
+| 方法 | 路径 | 参数 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/playrecords` | — | 全部观看记录 |
+| POST | `/api/playrecords` | `{ key, record }` | 新增/更新一条记录；`key` 为 `source+id` 组合编码 |
+| DELETE | `/api/playrecords?key=` | `key` | 删除记录 |
+| GET | `/api/favorites` | `key?` | 传 `key` 返回单条，否则返回全部收藏 |
+| POST | `/api/favorites` | `{ key, favorite }`（同现有实现） | 新增/更新收藏 |
+| DELETE | `/api/favorites?key=` | `key` | 取消收藏 |
+| GET | `/api/searchhistory` | — | 搜索历史 |
+| POST | `/api/searchhistory` | `{ keyword }` | 写入搜索历史 |
+| DELETE | `/api/searchhistory?keyword=` | `keyword` | 删除一条搜索历史 |
+| GET | `/api/skipconfigs` | `key?`、`source?`、`id?` | 跳过片头片尾配置 |
+| POST | `/api/skipconfigs` | `{ key, config }` | 保存配置 |
+| DELETE | `/api/skipconfigs?key=` | `key` | 删除配置 |
+
+## 5. 豆瓣 / TMDB
+
+| 方法 | 路径 | 参数 |
+| --- | --- | --- |
+| GET | `/api/douban` | `type`（movie/tv/show/anime…）、`tag`、`pageStart`、`pageSize` |
+| GET | `/api/douban/recommends` | `category`/`kind`/`label`/`platform`/`region`/`sort`/`year`/`start`/`limit`/`format` |
+| GET | `/api/douban/categories` | `type`、`kind`、`category`、`start`、`limit` |
+| GET | `/api/douban/proxy` | `type`、`path` —— 豆瓣接口/图片代理 |
+| GET | `/api/douban/health` | `target`、`proxyType`、`proxyUrl` —— 代理健康检查 |
+| GET | `/api/tmdb` | `action`、`type`、`id`、`query`、`page`、`season`、`episode` |
+
+## 6. 网盘与私有影库
+
+| 方法 | 路径 | 参数 | 说明 |
+| --- | --- | --- | --- |
+| GET/POST | `/api/pansou` | 视实现（配置/搜索） | 网盘搜索聚合入口 |
+| GET/POST | `/api/pansou/search` | 搜索关键词 | 网盘资源搜索 |
+| GET | `/api/private-library/status` | — | 各连接器状态 |
+| GET | `/api/private-library/items` | `connectorId`、`category?`、`q?`、`offset?`、`limit?`、`refresh?` | 媒体库条目列表 |
+| GET | `/api/private-library/poster` | `connectorId`、`sourceItemId` | 海报图 |
+| GET | `/api/private-library/stream` | `connectorId`、`sourceItemId`、`audioStreamIndex?` | 转码/直连播放流 |
+| POST | `/api/private-library/progress` | `{ connectorId, sourceItemId, event, positionTicks?, runtimeTicks?, paused? }` | 上报播放进度 |
+
+## 7. 远程更新 OTA（无需登录）
+
+| 方法 | 路径 | 参数 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/ota/check` | `platform=mobile|tv`、`current`、`channel=stable|beta` | 检查更新；返回最新 Release 与代理下载地址（详见 `docs/OTA.md`） |
+| GET/HEAD | `/api/ota/download` | `platform`、`asset`、`tag?` | 服务器从 GitHub 拉取安装包并缓存后分发；支持 Range 断点续传 |
+| GET | `/api/ota/manifest` | `platform` | 该平台全部 Release 与资产列表 |
+
+## 8. 管理端接口（需 owner/admin 权限）
+
+除 `/api/admin/config`、`/api/admin/reset`、`/api/admin/source/validate`、`/api/admin/tmdb/test`、`/api/admin/private-library`（GET）为 GET 外，其余均为 POST + JSON body。
+
+| 路径 | 方法 | 作用 / 主要 body 字段 |
+| --- | --- | --- |
+| `/api/admin/config` | GET | 读取完整 AdminConfig（owner/admin） |
+| `/api/admin/config/sync` | POST | 本地模式同步配置 `{ config }` |
+| `/api/admin/reset` | GET | 重置配置为默认值 |
+| `/api/admin/site` | POST | 站点配置：`SiteName`、`Announcement`、`DoubanProxyType`、`DoubanProxy`、`DoubanImageProxyType`、`DoubanImageProxy`、`DisableYellowFilter`、`FluidSearch`、`SearchResultLoadMode`、`SearchDownstreamMaxPage`、`SiteInterfaceCacheTime`、`LoginBackground`、`Announcement` |
+| `/api/admin/source` | POST | 视频源增删改排序：`action`、`key/keys`、`name`、`api`、`detail`、`is_adult`、`disable_ad_filter`、`order` |
+| `/api/admin/source/validate` | GET | `q` 搜索并校验源可用性 |
+| `/api/admin/category` | POST | 自定义分类：`action`、`name`、`type`、`query`、`order` |
+| `/api/admin/user` | POST | 用户管理：`action`、`targetUsername`、`targetPassword`、`userGroup`、`userGroups`、`groupName`、`groupAction`、`enabledApis`、`registrationEnabled`、`registrationDefaultUserGroup` |
+| `/api/admin/config_file` | POST | 保存配置文件与订阅：`configFile`、`subscriptionUrl`、`autoUpdate`、`lastCheckTime` |
+| `/api/admin/config_subscription/fetch` | POST | `{ url }` 拉取远端订阅配置 |
+| `/api/admin/adfilter` | POST | `{ enabled }` 广告过滤总开关 |
+| `/api/admin/danmu` | POST | 弹幕配置保存（`DanmuConfig`） |
+| `/api/admin/danmu/test` | POST | `{ serverUrl }` 弹幕节点连通性测试 |
+| `/api/admin/pansou` | POST | PanSou 配置保存 |
+| `/api/admin/pansou/test` | POST | `{ keyword }` 测试网盘搜索节点 |
+| `/api/admin/tmdb/test` | GET | TMDB 配置连通性测试 |
+| `/api/admin/private-library` | GET/POST | 私有影库配置读取/保存（连接器列表） |
+| `/api/admin/private-library/test` | POST | `{ connector }` 测试连接器 |
+| `/api/admin/private-library/scan` | POST | `{ connectorId }` 触发扫描 |
+| `/api/admin/data_migration/export` | POST | 导出迁移数据 |
+| `/api/admin/data_migration/import` | POST | 导入迁移数据 |
+
+## 9. 运维接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/cron` | 定时任务：刷新订阅配置、刷新播放记录/收藏（`vercel.json` 或外部 crontab 调用）。v2.0.0 起不再包含直播源刷新 |
+| GET | `/api/logout` 以外无 | — |
+
+## 10. v2.0.0 已移除的接口（客户端不要依赖）
+
+以下接口在 v2.0.0 已整体删除，调用将返回 404：
+
+- TVBox：`/api/tvbox/config`、`/api/tvbox/search`、`/api/tvbox/douban`、`/api/tvbox/health`、`/api/tvbox/diagnose`、`/api/tvbox/diagnosis`、`/api/tvbox/jar-test`、`/api/tvbox/jar-diagnostic`、`/api/tvbox/spider-status`、`/api/proxy/spider.jar`、`/api/spider`
+- 直播：`/api/live/sources`、`/api/live/channels`、`/api/live/epg`、`/api/live/precheck`、`/api/admin/live`、`/api/admin/live/refresh`、`/api/proxy/m3u8`、`/api/proxy/stream`、`/api/proxy/logo`、`/api/proxy/segment`、`/api/proxy/key`
+- 页面：`/live` 已下线（导航入口同步移除）；`AdminConfig.LiveConfig` 字段已从配置模型删除
+
+## 11. 客户端接入建议
+
+1. 启动时 `GET /api` 探活 + 读取 `version`，再 `POST /api/login` 拿 `auth` Cookie。
+2. 用 `GET /api/search/resources` 拉取可用源并做本地缓存；搜索优先用 `/api/search/one` 按源并发，或直接 `/api/search` 聚合。
+3. 播放链路：`/api/detail` → `/api/playback/resolve` → `/api/proxy/m3u8-filter`（签名地址由服务端在 detail/resolve 结果中给出，客户端原样请求即可）。
+4. 观看进度用 `/api/playrecords` 及时上报；结束/切换剧集时写入 `key` 与 `record`。
+5. 更新检查固定走 `/api/ota/check?platform=tv|mobile&current=<version>`，下载使用返回的 `assets[].downloadUrl`（已指向本机服务器，无需直连 GitHub）。
