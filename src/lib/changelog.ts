@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.3',
+    date: '2026-12-19',
+    added: [],
+    changed: [
+      '🏷️ OTA 版本号与安装包命名支持平台前缀：手机端版本/资产以 V 开头（V1.3.2 / gytv-mobile-V1.3.2.apk），TV 端以 T 开头（T1.3.1 / gytv-tv-T1.3.1.apk），服务端版本比较兼容 V/T 前缀与历史 v 前缀，避免两端远程更新时安装包混淆',
+    ],
+    fixed: [],
+  },
+  {
     version: '2.3.2',
     date: '2026-12-19',
     added: [],

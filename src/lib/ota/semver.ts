@@ -5,8 +5,10 @@ export interface ParsedVersion {
   prerelease: string[];
 }
 
+// 支持平台前缀：手机端版本以 V 开头（如 V1.3.2），TV 端版本以 T 开头（如 T1.3.1），
+// 同时兼容历史的小写 v 前缀（v1.3.0）。
 const SEMVER_REGEX =
-  /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+  /^[vVtT]?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
 export function parseSemver(raw: string | null | undefined): ParsedVersion | null {
   if (!raw) return null;

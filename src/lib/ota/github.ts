@@ -92,7 +92,8 @@ function mapGithubRelease(raw: GithubReleaseResponse): OtaRelease {
 
   return {
     tag,
-    version: tag.replace(/^v/i, ''),
+    // 保留 V/T 平台前缀（如 V1.3.2 / T1.3.1），比较时由 parseSemver 解析前缀
+    version: tag,
     name: raw.name || tag,
     notes: raw.body || '',
     publishedAt: raw.published_at || '',

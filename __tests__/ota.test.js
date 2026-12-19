@@ -26,6 +26,18 @@ describe('ota semver', () => {
   it('rejects malformed versions', () => {
     expect(parseSemver('not-a-version')).toBeNull();
   });
+
+  it('supports V/T platform prefixes and legacy v prefix', () => {
+    expect(parseSemver('V1.3.2')).toMatchObject({ major: 1, minor: 3, patch: 2 });
+    expect(parseSemver('T1.3.1')).toMatchObject({ major: 1, minor: 3, patch: 1 });
+    expect(compareSemver('V1.3.2', 'V1.3.1')).toBeGreaterThan(0);
+    expect(compareSemver('T1.4.0', 'T1.3.9')).toBeGreaterThan(0);
+    expect(compareSemver('T1.3.1', 'v1.3.0')).toBeGreaterThan(0);
+    expect(compareSemver('V1.3.2', 't1.3.2')).toBe(0);
+    expect(isNewerVersion('V1.3.2', 'V1.3.1')).toBe(true);
+    expect(isNewerVersion('T1.3.1', 'T1.3.0')).toBe(true);
+    expect(isNewerVersion('V1.3.2', 'V1.3.2')).toBe(false);
+  });
 });
 
 describe('ota platform config', () => {
@@ -79,6 +91,19 @@ describe('ota release selection', () => {
   it('ignores draft releases', () => {
     const picked = pickLatestRelease([release('v1.0.0'), release('v9.0.0', { draft: true })], true);
     expect(picked.tag).toBe('v1.0.0');
+  });
+
+  it('picks latest across V/T and legacy tags', () => {
+    const pickedTv = pickLatestRelease(
+      [{ ...release('v1.3.0'), version: 'v1.3.0' }, { ...release('T1.3.1'), version: 'T1.3.1' }],
+      false,
+    );
+    expect(pickedTv.tag).toBe('T1.3.1');
+    const pickedMobile = pickLatestRelease(
+      [{ ...release('v1.3.1'), version: 'v1.3.1' }, { ...release('V1.3.2'), version: 'V1.3.2' }],
+      false,
+    );
+    expect(pickedMobile.tag).toBe('V1.3.2');
   });
 
   it('rejects path traversal asset names', () => {

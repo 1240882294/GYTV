@@ -40,24 +40,24 @@ OTA 接口无需登录 Cookie（已加入中间件白名单），支持跨域 `G
   "ok": true,
   "platform": "tv",
   "repository": "1240882294/GYTV-TV",
-  "currentVersion": "1.2.0",
-  "latestVersion": "1.3.0",
+  "currentVersion": "T1.3.0",
+  "latestVersion": "T1.3.1",
   "updateAvailable": true,
   "release": {
-    "tag": "v1.3.0",
-    "version": "1.3.0",
-    "name": "GYTV TV 1.3.0",
+    "tag": "T1.3.1",
+    "version": "T1.3.1",
+    "name": "GYTV TV T1.3.1",
     "notes": "更新说明…",
     "publishedAt": "2026-12-19T00:00:00Z",
     "prerelease": false,
-    "htmlUrl": "https://github.com/1240882294/GYTV-TV/releases/tag/v1.3.0",
+    "htmlUrl": "https://github.com/1240882294/GYTV-TV/releases/tag/T1.3.1",
     "assets": [
       {
-        "name": "gytv-tv-1.3.0.apk",
+        "name": "gytv-tv-T1.3.1.apk",
         "size": 18234567,
         "contentType": "application/vnd.android.package-archive",
-        "downloadPath": "/api/ota/download?platform=tv&asset=gytv-tv-1.3.0.apk&tag=v1.3.0",
-        "downloadUrl": "http://<你的服务器>/api/ota/download?platform=tv&asset=gytv-tv-1.3.0.apk&tag=v1.3.0"
+        "downloadPath": "/api/ota/download?platform=tv&asset=gytv-tv-T1.3.1.apk&tag=T1.3.1",
+        "downloadUrl": "http://<你的服务器>/api/ota/download?platform=tv&asset=gytv-tv-T1.3.1.apk&tag=T1.3.1"
       }
     ]
   },
@@ -84,7 +84,7 @@ OTA 接口无需登录 Cookie（已加入中间件白名单），支持跨域 `G
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |
 | `platform` | 是 | `mobile` / `tv` |
-| `asset` | 是 | Release 中的资产文件名，例如 `gytv-tv-1.3.0.apk` |
+| `asset` | 是 | Release 中的资产文件名，例如 `gytv-tv-T1.3.1.apk` |
 | `tag` | 否 | 指定版本标签，缺省取该平台最新版本 |
 
 - 首次请求时服务器从 GitHub 下载到本地缓存，之后直接走本地磁盘
@@ -97,8 +97,10 @@ OTA 接口无需登录 Cookie（已加入中间件白名单），支持跨域 `G
 
 ## 3. 发布新版本的约定（两端各自仓库）
 
-1. 版本号写入仓库 `versionName`（语义化版本，如 `1.3.0`），提交并打 tag `v1.3.0`
-2. 在 GitHub Releases 发布该 tag，上传 APK 资产（文件名建议 `gytv-tv-<version>.apk` / `gytv-mobile-<version>.apk`）
-3. 服务器最多 `OTA_RELEASE_CACHE_TTL_SECONDS` 秒后自动感知；客户端下次 `check` 即可拿到新版本
+1. **平台前缀区分（防安装包混淆）**：手机端版本号、tag、安装包一律以 `V` 开头（例如 `V1.3.2`、tag `V1.3.2`、`gytv-mobile-V1.3.2.apk`）；TV 端一律以 `T` 开头（例如 `T1.3.1`、tag `T1.3.1`、`gytv-tv-T1.3.1.apk`）。服务端解析版本时兼容 `V`/`T` 与历史的 `v` 前缀
+2. 版本号写入仓库 `versionName` 与 `versionCode`，提交并打对应前缀 tag（手机端 `V*`，TV 端 `T*`）
+3. 在 GitHub Releases 发布该 tag，上传 APK 资产（`gytv-mobile-V<version>.apk` / `gytv-tv-T<version>.apk`）
+4. 服务器最多 `OTA_RELEASE_CACHE_TTL_SECONDS` 秒后自动感知；客户端下次 `check` 即可拿到新版本
+5. 同一端每个版本必须使用固定发布密钥签名，否则覆盖安装会报签名不一致（手机端自 v1.3.1 / V1.3.2 起、TV 端自 T1.3.1 起已固定签名）
 
 > 预发布版本请在仓库里勾选 "Set as a pre-release"，只有 `channel=beta` 或 `OTA_ALLOW_PRERELEASE=true` 时才会被选中。
