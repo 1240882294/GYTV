@@ -1,4 +1,4 @@
-# GYTV 服务端 API 参考（v2.3.3）
+# GYTV 服务端 API 参考（v2.3.4）
 
 本文档面向 GYTV 手机端 / TV 端原生客户端开发，覆盖服务端当前全部 HTTP 接口。接口清单与源码一一对应（`src/app/api/**/route.ts`），每次服务端改动都需同步更新本文件。
 
@@ -136,9 +136,9 @@
 
 | 方法 | 路径 | 参数 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/ota/check` | `platform=mobile|tv`、`current`、`channel=stable|beta` | 检查更新；返回最新 Release 与代理下载地址（详见 `docs/OTA.md`） |
-| GET/HEAD | `/api/ota/download` | `platform`、`asset`、`tag?` | 服务器从 GitHub 拉取安装包并缓存后分发；支持 Range 断点续传 |
-| GET | `/api/ota/manifest` | `platform` | 该平台全部 Release 与资产列表 |
+| GET | `/api/ota/check` | `platform=mobile|tv`、`current`、`channel=stable|beta` | 检查更新；只返回当前平台前缀（手机 V* / TV T*）的 Release 与对应 APK，拒绝另一端前缀的 current（详见 `docs/OTA.md`） |
+| GET/HEAD | `/api/ota/download` | `platform`、`asset`、`tag?` | 服务器从 GitHub 拉取安装包并缓存后分发；校验 asset 必须精确为 `<assetPrefix><tag>.apk`，支持 Range 断点续传 |
+| GET | `/api/ota/manifest` | `platform` | 该平台（仅对应前缀 tag 与资产）的全部 Release 列表 |
 
 ## 8. 管理端接口（需 owner/admin 权限）
 

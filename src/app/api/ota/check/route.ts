@@ -4,7 +4,9 @@ import { NextRequest } from 'next/server';
 
 import { getOtaPlatformConfig, parseOtaPlatform } from '@/lib/ota/config';
 import {
+  filterAssetsForPlatform,
   getReleases,
+  matchesPlatformTag,
   OtaError,
   OtaRelease,
   pickLatestRelease,
@@ -20,6 +22,8 @@ function serializeRelease(
   release: OtaRelease,
   origin: string,
   platform: string,
+  tagPrefix: string,
+  assetPrefix: string,
 ) {
   return {
     tag: release.tag,
@@ -29,21 +33,24 @@ function serializeRelease(
     publishedAt: release.publishedAt,
     prerelease: release.prerelease,
     htmlUrl: release.htmlUrl,
-    assets: release.assets.map((asset) => {
-      const query = new URLSearchParams({
-        platform,
-        asset: asset.name,
-        tag: release.tag,
-      });
-      const downloadPath = `/api/ota/download?${query.toString()}`;
-      return {
-        name: asset.name,
-        size: asset.size,
-        contentType: asset.contentType,
-        downloadPath,
-        downloadUrl: `${origin}${downloadPath}`,
-      };
-    }),
+    // 只暴露当前平台、且与 tag 精确对应的安装包，另一端资产/旧调试包不会出现在列表里
+    assets: filterAssetsForPlatform(release, tagPrefix, assetPrefix).map(
+      (asset) => {
+        const query = new URLSearchParams({
+          platform,
+          asset: asset.name,
+          tag: release.tag,
+        });
+        const downloadPath = `/api/ota/download?${query.toString()}`;
+        return {
+          name: asset.name,
+          size: asset.size,
+          contentType: asset.contentType,
+          downloadPath,
+          downloadUrl: `${origin}${downloadPath}`,
+        };
+      },
+    ),
   };
 }
 
@@ -71,9 +78,30 @@ export async function GET(request: NextRequest) {
   const allowPrerelease =
     cfg.allowPrerelease || channel === 'beta' || channel === 'prerelease';
 
+  // 跨端调用防护：如果客户端上报的版本号带的是另一端的平台前缀
+  // （如平台 tv 却上报 V1.4.0，或平台 mobile 却上报 T2.0.0），直接拒绝，避免串端升级。
+  // 历史小写 v 前缀（v1.3.x）与空值不拦截，保证旧版客户端仍能升级到新平台版本线。
+  const currentTrimmed = currentVersion.trim();
+  const currentHasExplicitPrefix =
+    currentTrimmed.startsWith('V') || currentTrimmed.startsWith('T');
+  if (
+    currentHasExplicitPrefix &&
+    !matchesPlatformTag(currentTrimmed, cfg.tagPrefix)
+  ) {
+    return otaErrorResponse(
+      new OtaError(
+        'OTA_PLATFORM_MISMATCH',
+        400,
+        `当前版本 ${currentTrimmed} 不属于 ${platform} 平台（${platform} 端版本必须以 ${cfg.tagPrefix} 开头，版本线 ${cfg.versionLine}）`,
+      ),
+    );
+  }
+
   try {
     const { releases, cached } = await getReleases(cfg);
-    const latest = pickLatestRelease(releases, allowPrerelease);
+    // 只从当前平台仓库里挑选 tag 前缀匹配（V* / T*）的正式 Release；
+    // 历史 v1.x 调试签名包与另一端前缀的 tag 一律忽略。
+    const latest = pickLatestRelease(releases, allowPrerelease, cfg.tagPrefix);
     const origin = getEffectiveRequestOrigin(request);
 
     if (!latest) {
@@ -81,6 +109,10 @@ export async function GET(request: NextRequest) {
         ok: true,
         platform,
         repository: `${cfg.owner}/${cfg.repo}`,
+        packageName: cfg.packageName,
+        tagPrefix: cfg.tagPrefix,
+        assetPrefix: cfg.assetPrefix,
+        versionLine: cfg.versionLine,
         currentVersion,
         latestVersion: null,
         updateAvailable: false,
@@ -94,10 +126,20 @@ export async function GET(request: NextRequest) {
       ok: true,
       platform,
       repository: `${cfg.owner}/${cfg.repo}`,
+      packageName: cfg.packageName,
+      tagPrefix: cfg.tagPrefix,
+      assetPrefix: cfg.assetPrefix,
+      versionLine: cfg.versionLine,
       currentVersion,
       latestVersion: latest.version,
       updateAvailable: isNewerVersion(latest.version, currentVersion),
-      release: serializeRelease(latest, origin, platform),
+      release: serializeRelease(
+        latest,
+        origin,
+        platform,
+        cfg.tagPrefix,
+        cfg.assetPrefix,
+      ),
       cached,
       checkedAt: new Date().toISOString(),
     });

@@ -2,7 +2,12 @@
 
 const { parseOtaPlatform, getOtaPlatformConfig } = require('../src/lib/ota/config');
 const { compareSemver, isNewerVersion, parseSemver } = require('../src/lib/ota/semver');
-const { isSafeAssetName, pickLatestRelease } = require('../src/lib/ota/github');
+const {
+  filterAssetsForPlatform,
+  isPlatformAsset,
+  isSafeAssetName,
+  pickLatestRelease,
+} = require('../src/lib/ota/github');
 
 describe('ota semver', () => {
   it('compares numeric segments', () => {
@@ -56,6 +61,19 @@ describe('ota platform config', () => {
     expect(tv.repo).toBe('GYTV-TV');
     expect(mobile.owner).toBe('1240882294');
   });
+
+  it('enforces platform rules with disjoint prefixes and version lines', () => {
+    const mobile = getOtaPlatformConfig('mobile');
+    const tv = getOtaPlatformConfig('tv');
+    expect(mobile.tagPrefix).toBe('V');
+    expect(mobile.assetPrefix).toBe('gytv-mobile-');
+    expect(mobile.packageName).toBe('com.gytv.mobile');
+    expect(mobile.versionLine).toBe('V1.x.y');
+    expect(tv.tagPrefix).toBe('T');
+    expect(tv.assetPrefix).toBe('gytv-tv-');
+    expect(tv.packageName).toBe('com.gytv.tv');
+    expect(tv.versionLine).toBe('T2.x.y');
+  });
 });
 
 describe('ota release selection', () => {
@@ -104,6 +122,42 @@ describe('ota release selection', () => {
       false,
     );
     expect(pickedMobile.tag).toBe('V1.3.2');
+  });
+
+  it('only selects releases whose tag uses the platform prefix', () => {
+    const repo = [
+      release('v1.3.0'),
+      release('T1.3.1'),
+      release('V1.3.5'),
+      release('T2.0.0'),
+      release('V1.4.0'),
+    ];
+    expect(pickLatestRelease(repo, false, 'T').tag).toBe('T2.0.0');
+    expect(pickLatestRelease(repo, false, 'V').tag).toBe('V1.4.0');
+    // 即使另一端的版本号更大，也绝不会被选中；没有本端前缀的 Release 返回 null
+    expect(pickLatestRelease([release('v1.3.0'), release('V1.4.0')], false, 'T')).toBeNull();
+    expect(pickLatestRelease([release('v1.3.0'), release('T2.0.0')], false, 'V')).toBeNull();
+    expect(pickLatestRelease([release('v1.3.0'), release('V1.4.0')], false, 'V').tag).toBe('V1.4.0');
+  });
+
+  it('only accepts the asset that exactly matches the platform and release tag', () => {
+    expect(isPlatformAsset('gytv-tv-T2.0.0.apk', 'T', 'gytv-tv-', 'T2.0.0')).toBe(true);
+    expect(isPlatformAsset('gytv-mobile-V1.4.0.apk', 'V', 'gytv-mobile-', 'V1.4.0')).toBe(true);
+    expect(isPlatformAsset('gytv-mobile-V1.4.0.apk', 'T', 'gytv-tv-', 'T2.0.0')).toBe(false);
+    expect(isPlatformAsset('gytv-tv-T1.3.1.apk', 'T', 'gytv-tv-', 'T2.0.0')).toBe(false);
+    expect(isPlatformAsset('gytv-tv-1.3.0.apk', 'T', 'gytv-tv-', 'T2.0.0')).toBe(false);
+
+    const rel = {
+      ...release('T2.0.0'),
+      assets: [
+        { name: 'gytv-mobile-V1.4.0.apk', size: 1, contentType: '', downloadUrl: '' },
+        { name: 'gytv-tv-T2.0.0.apk', size: 1, contentType: '', downloadUrl: '' },
+        { name: 'gytv-tv-T1.3.1.apk', size: 1, contentType: '', downloadUrl: '' },
+      ],
+    };
+    expect(filterAssetsForPlatform(rel, 'T', 'gytv-tv-').map((a) => a.name)).toEqual([
+      'gytv-tv-T2.0.0.apk',
+    ]);
   });
 
   it('rejects path traversal asset names', () => {

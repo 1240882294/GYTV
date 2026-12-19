@@ -9,6 +9,8 @@ import { getOtaPlatformConfig, parseOtaPlatform } from '@/lib/ota/config';
 import {
   findAsset,
   getReleases,
+  isPlatformAsset,
+  matchesPlatformTag,
   OtaError,
   OtaRelease,
   pickLatestRelease,
@@ -72,11 +74,14 @@ async function resolveRelease(
   releases: OtaRelease[],
   tag: string | null,
   allowPrerelease: boolean,
+  tagPrefix: string,
 ): Promise<OtaRelease | null> {
+  // 只允许解析当前平台前缀（V* / T*）的 Release，显式指定 tag 时也不放行其它端/旧版 tag。
   if (tag) {
+    if (!matchesPlatformTag(tag, tagPrefix)) return null;
     return releases.find((release) => release.tag === tag) || null;
   }
-  return pickLatestRelease(releases, allowPrerelease);
+  return pickLatestRelease(releases, allowPrerelease, tagPrefix);
 }
 
 async function handleDownload(
@@ -106,11 +111,42 @@ async function handleDownload(
   const cfg = getOtaPlatformConfig(platform);
 
   try {
+    if (!assetName.startsWith(cfg.assetPrefix)) {
+      return otaErrorResponse(
+        new OtaError(
+          'OTA_PLATFORM_MISMATCH',
+          403,
+          `${platform} 平台只允许下载 ${cfg.assetPrefix} 开头的安装包（版本线 ${cfg.versionLine}）`,
+        ),
+      );
+    }
+
     const { releases } = await getReleases(cfg);
-    const release = await resolveRelease(releases, tag, cfg.allowPrerelease);
+    const release = await resolveRelease(
+      releases,
+      tag,
+      cfg.allowPrerelease,
+      cfg.tagPrefix,
+    );
     if (!release) {
       return otaErrorResponse(
-        new OtaError('OTA_NO_RELEASE', 404, '暂无可用的发布版本'),
+        new OtaError(
+          'OTA_NO_RELEASE',
+          404,
+          `暂无可用的 ${platform} 平台发布版本（版本必须以 ${cfg.tagPrefix} 开头）`,
+        ),
+      );
+    }
+
+    // 资产必须与当前平台、当前 tag 精确对应（gytv-tv-T2.0.0.apk / gytv-mobile-V1.4.0.apk），
+    // 防止 Release 误挂另一端的安装包或旧版调试签名包被下载。
+    if (!isPlatformAsset(assetName, cfg.tagPrefix, cfg.assetPrefix, release.tag)) {
+      return otaErrorResponse(
+        new OtaError(
+          'OTA_PLATFORM_MISMATCH',
+          403,
+          `安装包 ${assetName} 与 ${platform} 平台版本 ${release.tag} 不匹配（应为 ${cfg.assetPrefix}${release.tag}.apk）`,
+        ),
       );
     }
 

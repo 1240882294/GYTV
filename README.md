@@ -7,7 +7,7 @@
 </h1>
 
 > 🚀 **GYTV 专属镜像**：`ghcr.io/1240882294/gytv:latest`（多架构 `linux/amd64` + `linux/arm64`，匿名可拉取）  
-> 本仓库是 [Decohererk/DecoTV](https://github.com/Decohererk/DecoTV) 的镜像与二次开发版本，当前服务端版本 **v2.3.3**：已移除服务端 TVBox 与直播功能，新增远程更新代理（OTA，见 [docs/OTA.md](./docs/OTA.md)）、观看记录跨源覆盖与播放链路（见 [docs/PLAYBACK.md](./docs/PLAYBACK.md)）、服务端缓存层与原生端首页/节目信息/短评/用户管理接口（见 [docs/WEB-FEATURES.md](./docs/WEB-FEATURES.md) 与 [docs/API.md](./docs/API.md)）；独立客户端仓库为 [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) 与 [GYTV-TV](https://github.com/1240882294/GYTV-TV)，双方云端构建的 APK 发布在各自 Release（手机端版本以 `V` 开头、TV 端以 `T` 开头，如 `gytv-mobile-V1.3.5.apk` / `gytv-tv-T1.3.1.apk`）。
+> 本仓库是 [Decohererk/DecoTV](https://github.com/Decohererk/DecoTV) 的镜像与二次开发版本，当前服务端版本 **v2.3.4**：已移除服务端 TVBox 与直播功能，新增远程更新代理（OTA，见 [docs/OTA.md](./docs/OTA.md)）、观看记录跨源覆盖与播放链路（见 [docs/PLAYBACK.md](./docs/PLAYBACK.md)）、服务端缓存层与原生端首页/节目信息/短评/用户管理接口（见 [docs/WEB-FEATURES.md](./docs/WEB-FEATURES.md) 与 [docs/API.md](./docs/API.md)）；独立客户端仓库为 [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) 与 [GYTV-TV](https://github.com/1240882294/GYTV-TV)，双方云端构建的 APK 发布在各自 Release（手机端版本线 `V1.x`、TV 端版本线 `T2.x`（数字段不重叠），如 `gytv-mobile-V1.4.0.apk` / `gytv-tv-T2.0.0.apk`）。
 >
 > 📱 **客户端安装包下载**
 >

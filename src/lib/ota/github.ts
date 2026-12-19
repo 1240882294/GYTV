@@ -7,6 +7,7 @@ export type OtaErrorCode =
   | 'OTA_NO_RELEASE'
   | 'OTA_ASSET_NOT_FOUND'
   | 'OTA_INVALID_ASSET_NAME'
+  | 'OTA_PLATFORM_MISMATCH'
   | 'OTA_UPSTREAM_RATE_LIMITED'
   | 'OTA_UPSTREAM_ERROR'
   | 'OTA_ASSET_TOO_LARGE'
@@ -196,13 +197,62 @@ export async function getReleases(
   return { releases, cached: false };
 }
 
+/** 平台版本前缀严格匹配：手机端只认 V 开头，TV 端只认 T 开头（历史 v 前缀不再参与 OTA） */
+export function matchesPlatformTag(tag: string, tagPrefix: string): boolean {
+  return Boolean(tagPrefix) && tag.startsWith(tagPrefix);
+}
+
+/** 该平台某一 tag 对应的唯一安装包资产名：gytv-mobile-V1.4.0.apk / gytv-tv-T2.0.0.apk */
+export function getPlatformAssetName(
+  tagPrefix: string,
+  assetPrefix: string,
+  tag: string,
+): string {
+  return `${assetPrefix}${tag}.apk`;
+}
+
+/**
+ * 校验资产是否属于指定平台与指定 tag：
+ *  - tag 必须以平台前缀开头（V/T）
+ *  - 资产名必须精确等于 <assetPrefix><tag>.apk
+ * 这样即使 Release 里误挂另一端的包，也不会被列出或下载。
+ */
+export function isPlatformAsset(
+  assetName: string,
+  tagPrefix: string,
+  assetPrefix: string,
+  tag: string,
+): boolean {
+  if (!matchesPlatformTag(tag, tagPrefix)) return false;
+  return assetName === getPlatformAssetName(tagPrefix, assetPrefix, tag);
+}
+
+export function filterReleasesForPlatform(
+  releases: OtaRelease[],
+  tagPrefix: string,
+): OtaRelease[] {
+  return releases.filter((release) => matchesPlatformTag(release.tag, tagPrefix));
+}
+
+export function filterAssetsForPlatform(
+  release: OtaRelease,
+  tagPrefix: string,
+  assetPrefix: string,
+): OtaAsset[] {
+  return release.assets.filter((asset) =>
+    isPlatformAsset(asset.name, tagPrefix, assetPrefix, release.tag),
+  );
+}
+
 export function pickLatestRelease(
   releases: OtaRelease[],
   allowPrerelease: boolean,
+  tagPrefix = '',
 ): OtaRelease | null {
   const candidates = releases.filter((release) => {
     if (release.draft) return false;
     if (!release.tag) return false;
+    if (tagPrefix && !matchesPlatformTag(release.tag, tagPrefix)) return false;
     if (release.prerelease && !allowPrerelease) return false;
     return true;
   });

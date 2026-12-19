@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.4',
+    date: '2026-12-19',
+    added: [],
+    changed: [
+      '🔒 OTA 平台硬隔离：/api/ota/check 与 /api/ota/manifest 只选择 tag 以平台前缀开头（手机端 V*、TV 端 T*）的 Release，历史 v1.x 旧调试签名包一律不再参与 OTA',
+      '🧱 安装包三重校验：资产名必须精确等于 <前缀><tag>.apk（如 gytv-tv-T2.0.0.apk / gytv-mobile-V1.4.0.apk），下载接口拒绝另一平台前缀资产与 tag，检查更新拒绝上报另一端前缀版本（OTA_PLATFORM_MISMATCH）',
+      '🏷️ 两端版本线彻底拆分：手机端保持 V1.x.y，TV 端自 T2.0.0 起使用 T2.x.y，数字段不再重叠，避免远端拉取时手机端/电视端安装包混淆',
+    ],
+    fixed: [],
+  },
+  {
     version: '2.3.3',
     date: '2026-12-19',
     added: [],

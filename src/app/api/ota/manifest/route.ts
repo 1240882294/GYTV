@@ -3,7 +3,12 @@
 import { NextRequest } from 'next/server';
 
 import { getOtaPlatformConfig, parseOtaPlatform } from '@/lib/ota/config';
-import { getReleases, OtaError } from '@/lib/ota/github';
+import {
+  filterAssetsForPlatform,
+  filterReleasesForPlatform,
+  getReleases,
+  OtaError,
+} from '@/lib/ota/github';
 import { otaErrorResponse, otaJson } from '@/lib/ota/http';
 import { getEffectiveRequestOrigin } from '@/lib/request-protocol';
 
@@ -30,12 +35,21 @@ export async function GET(request: NextRequest) {
   try {
     const { releases, cached } = await getReleases(cfg);
 
+    const platformReleases = filterReleasesForPlatform(
+      releases,
+      cfg.tagPrefix,
+    );
+
     return otaJson({
       ok: true,
       platform,
       repository: `${cfg.owner}/${cfg.repo}`,
+      packageName: cfg.packageName,
+      tagPrefix: cfg.tagPrefix,
+      assetPrefix: cfg.assetPrefix,
+      versionLine: cfg.versionLine,
       cached,
-      releases: releases.map((release) => ({
+      releases: platformReleases.map((release) => ({
         tag: release.tag,
         version: release.version,
         name: release.name,
@@ -43,7 +57,11 @@ export async function GET(request: NextRequest) {
         publishedAt: release.publishedAt,
         prerelease: release.prerelease,
         htmlUrl: release.htmlUrl,
-        assets: release.assets.map((asset) => {
+        assets: filterAssetsForPlatform(
+          release,
+          cfg.tagPrefix,
+          cfg.assetPrefix,
+        ).map((asset) => {
           const query = new URLSearchParams({
             platform,
             asset: asset.name,
