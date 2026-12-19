@@ -13,8 +13,8 @@
 >
 > | 端 | 最新版本 | 直接下载 | 仓库 / 全部版本 |
 > | --- | --- | --- | --- |
-> | Android TV 电视端 | `T1.3.1` | [⬇️ gytv-tv-T1.3.1.apk](https://github.com/1240882294/GYTV-TV/releases/download/T1.3.1/gytv-tv-T1.3.1.apk) | [GYTV-TV](https://github.com/1240882294/GYTV-TV) · [Releases](https://github.com/1240882294/GYTV-TV/releases) |
-> | Android 手机端 | `V1.3.5` | [⬇️ gytv-mobile-V1.3.5.apk](https://github.com/1240882294/GYTV-Mobile/releases/download/V1.3.5/gytv-mobile-V1.3.5.apk) | [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) · [Releases](https://github.com/1240882294/GYTV-Mobile/releases) |
+> | Android TV 电视端 | `T2.0.0`（`T2.x` 线） | [⬇️ gytv-tv-T2.0.0.apk](https://github.com/1240882294/GYTV-TV/releases/download/T2.0.0/gytv-tv-T2.0.0.apk) | [GYTV-TV](https://github.com/1240882294/GYTV-TV) · [Releases](https://github.com/1240882294/GYTV-TV/releases) |
+> | Android 手机端 | `V1.4.0`（`V1.x` 线） | [⬇️ gytv-mobile-V1.4.0.apk](https://github.com/1240882294/GYTV-Mobile/releases/download/V1.4.0/gytv-mobile-V1.4.0.apk) | [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) · [Releases](https://github.com/1240882294/GYTV-Mobile/releases) |
 >
 > 🎬 **GYTV**（基于 **DecoTV**）是一个开箱即用的、跨平台的影视聚合播放器。它基于 **Next.js 16** + **Tailwind&nbsp;CSS 4** + **TypeScript 5** 构建，支持多资源搜索、在线播放、收藏同步、播放记录、云端存储，让你可以随时随地畅享海量免费影视内容。**支持本地无数据库模式、CMS 全量代理、隐私纵深防御等企业级特性。**
 
