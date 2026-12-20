@@ -7,6 +7,10 @@ import {
   assertPublicHttpUrl,
   fetchRemoteImage,
 } from '@/lib/image-fetch';
+import {
+  getStoredSharedPoster,
+  saveSharedPoster,
+} from '@/lib/shared-poster';
 
 export const runtime = 'nodejs';
 
@@ -33,7 +37,7 @@ function buildImageHeaders(contentType: string, cacheState: 'hit' | 'miss'): Hea
   return headers;
 }
 
-// OrionTV 兼容接口（v2.3.0 起增加服务端内存缓存：海报/剧照按 LRU + 容量上限缓存）
+// OrionTV 兼容接口（v2.3.0 起内存缓存；v2.3.6 起公共图片同时落盘到服务端 shared-posters）
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const imageUrl = searchParams.get('url');
@@ -63,11 +67,27 @@ export async function GET(request: Request) {
     });
   }
 
+  // 内存未命中：尝试服务端磁盘持久化缓存（服务重启后仍可直接命中）
+  const stored = await getStoredSharedPoster(cacheKey).catch(() => null);
+  if (stored) {
+    setImageCache(cacheKey, stored.data, stored.contentType);
+    const headers = buildImageHeaders(stored.contentType, 'hit');
+    headers.set('X-GYTV-Poster-Cache', stored.source);
+    return new Response(Buffer.from(stored.data), {
+      status: 200,
+      headers,
+    });
+  }
+
   try {
     const image = await fetchRemoteImage(parsedUrl, IMAGE_FETCH_TIMEOUT_MS);
 
     if (image.recognizable) {
       setImageCache(cacheKey, image.data, image.contentType);
+      // 落盘为公共持久缓存（失败不影响本次响应）
+      await saveSharedPoster(cacheKey, image.data, image.contentType).catch(
+        () => false,
+      );
     }
 
     return new Response(Buffer.from(image.data), {

@@ -11,6 +11,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.6',
+    date: '2026-12-20',
+    added: [
+      '🗂️ 公共海报/剧照服务端磁盘持久化：/api/image-proxy 抓取成功后按图片地址哈希写入 shared-posters 目录（默认 .cache/shared-posters，512MB LRU，SHARED_POSTER_STORE_DIR / SHARED_POSTER_STORE_MAX_MB 可调），服务重启后所有终端仍可直接命中',
+      '🏠 首页公共数据磁盘快照：/api/home 聚合结果同步保存到 home-data 目录，服务重启或上游异常时先秒级返回本地快照并后台刷新；计算完成自动预热四个分类全部海报落盘',
+    ],
+    changed: [
+      '📦 Docker 镜像预创建 /app/.cache/shared-posters 与 /app/.cache/home-data 可写目录，便于挂载持久卷共享公共数据与海报',
+    ],
+    fixed: [],
+  },
+  {
     version: '2.3.5',
     date: '2026-12-20',
     added: [
