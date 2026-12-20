@@ -302,8 +302,10 @@ services:
       - PASSWORD=你的管理密码
     volumes:
       - gytv-downloads:/app/.cache/ffmpeg-downloads
+      - gytv-posters:/app/.cache/playrecord-posters
 volumes:
   gytv-downloads:
+  gytv-posters:
 ```
 
 #### 重要说明
@@ -316,6 +318,7 @@ volumes:
 | ⚠️ 数据存储 | 所有配置保存在浏览器 localStorage，清除浏览器数据会丢失配置           |
 | ⚠️ 多端同步 | 不支持，每个浏览器独立存储                                            |
 | ⬇️ 下载缓存 | 建议挂载 `/app/.cache/ffmpeg-downloads`，避免容器重建时丢失已转存文件 |
+| 🖼️ 观看记录海报 | v2.3.5 起自动保存到 `/app/.cache/playrecord-posters`（`POSTER_STORE_DIR` 可改，`POSTER_STORE_MAX_MB` 默认 512）；建议挂载持久卷，避免容器重建后新设备重新回源拉取海报 |
 
 ### 🏡 免登录家庭模式
 
@@ -639,12 +642,14 @@ Emby / Jellyfin 快速使用：
 ### 3) 推荐环境与可选变量
 
 - 推荐：Docker / VPS（稳定支持浏览器下载 + FFmpeg 转存）。
-- 推荐挂载：`/app/.cache/ffmpeg-downloads`，用于保存服务端转存的临时成品文件。
+- 推荐挂载：`/app/.cache/ffmpeg-downloads`，用于保存服务端转存的临时成品文件；同时建议挂载 `/app/.cache/playrecord-posters`（或直接挂载 `/app/.cache`），用于持久保存各用户观看记录海报。
 - 可选变量：
 - `FFMPEG_PATH`：自定义 ffmpeg 可执行路径。
 - `FFPROBE_PATH`：自定义 ffprobe 可执行路径。
 - `FFMPEG_DOWNLOAD_DIR`：服务端转存文件目录。
 - `FFMPEG_ALLOW_SERVERLESS=true`：仅在你明确具备可执行二进制能力时使用。
+- `POSTER_STORE_DIR`：观看记录海报服务端保存目录（默认 `/app/.cache/playrecord-posters`）。
+- `POSTER_STORE_MAX_MB`：观看记录海报保存容量上限（默认 512MB，超出按最近使用时间 LRU 清理）。
 
 VPS Docker 持久化示例：
 
