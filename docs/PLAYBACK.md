@@ -29,6 +29,7 @@ playbackUrl（可为 /api/proxy/m3u8-filter 签名代理地址，或直连 mp4/m
 核心在 `src/lib/ad-filter.ts` 的 `filterM3U8()` 与 `src/app/api/proxy/m3u8-filter/route.ts`：
 
 1. 代理拿到变体播放列表后，先做相对路径绝对化，并把所有分片、`#EXT-X-MAP`、`#EXT-X-KEY`、`#EXT-X-PART` 改写为带 HMAC 签名的 `/api/proxy/m3u8-asset` 地址（签名见 `src/lib/m3u8-proxy.ts`），同时透传 `Referer/Origin`，解决上游盗链校验。
+   - 环境变量 `M3U8_DIRECT_MEDIA=true`（或 `1`）开启**分片直连**（v2.3.7 已支持，默认关闭）：主清单与变体清单仍经 `/api/proxy/m3u8-filter` 去广告，但清单内的分片、`#EXT-X-KEY`、`#EXT-X-MAP`、`#EXT-X-PART` 直接返回源站绝对地址，由客户端直连 CDN，不再经 `/api/proxy/m3u8-asset` 转发，可显著降低服务器出站流量；个别源站校验 Referer/UA 导致直连 403 时，可按源后台配置 `disable_ad_filter` 或回滚该开关。
 2. 广告识别（启发式）：
    - 按 `#EXT-X-DISCONTINUITY` 分组，把时长最长的一组视为主内容组；
    - 其余分组若总时长在 `minAdDuration(3s) ~ maxAdDuration(120s)` 且连续分片数 `<= maxConsecutiveAdSegments(15)`，整组判定为广告；

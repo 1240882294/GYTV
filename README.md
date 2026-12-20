@@ -325,6 +325,7 @@ volumes:
 | 🖼️ 观看记录海报 | v2.3.5 起自动保存到 `/app/.cache/playrecord-posters`（`POSTER_STORE_DIR` 可改，`POSTER_STORE_MAX_MB` 默认 512）；建议挂载持久卷，避免容器重建后新设备重新回源拉取海报 |
 | 🎬 公共海报/首页数据 | v2.3.6 起 `/api/image-proxy` 抓取成功的海报（首页热门/新番/详情/搜索等所有用户共用）落盘到 `/app/.cache/shared-posters`，`/api/home` 聚合结果写磁盘快照到 `/app/.cache/home-data` 并后台预热四个分类全部公共海报；`SHARED_POSTER_STORE_DIR`、`SHARED_POSTER_STORE_MAX_MB`（默认 512）、`HOME_DATA_STORE_DIR` 可改，建议同时挂载 `gytv-shared-posters` / `gytv-home-data` 持久卷，容器重建或服务重启后可秒级复用 |
 | ⏱️ 搜索/探测预算 | v2.3.7 起 `/api/search` 默认 3000ms 总预算（请求 `budgetMs` 或 `SEARCH_BUDGET_MS` 可调，500~15000ms），到点先返回已完成源并标记 `partial`，慢源后台继续并写单源缓存；完整结果缓存 60 秒、partial 缓存 8 秒；`/api/playback/probe` 按 `timeoutMs` 预算到点返回 `status=partial`（`budgetTimeout=true`）而不判死线路 |
+| 📺 分片直连省流量 | v2.3.7 已内置 `M3U8_DIRECT_MEDIA=true`：m3u8 清单仍经 `/api/proxy/m3u8-filter` 去广告，但分片/`#EXT-X-KEY`/`#EXT-X-MAP`/`#EXT-X-PART` 直接返回源站地址由客户端拉流，不再经 `/api/proxy/m3u8-asset` 转发（默认关闭，分片仍走服务端代理）；个别源站校验 Referer/UA 时可按源配置 `disable_ad_filter` 或移除该变量回滚 |
 
 ### 🏡 免登录家庭模式
 
