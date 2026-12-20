@@ -96,9 +96,10 @@
 
 | 方法 | 路径 | 参数 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/playrecords` | — | 全部观看记录，按 `content_key` 去重（同内容只返回最新一条，并附带归一化 `content_key`） |
-| POST | `/api/playrecords` | `{ key, record }` | 新增/更新一条记录；`key` 为 `source+id`。服务端按 `content_key`（标题+年份归一化）删除同一内容在其它源下的旧记录，只保留新写入的这一条；响应 `{ success, key, content_key, replaced[] }` |
-| DELETE | `/api/playrecords?key=` | `key` | 删除记录 |
+| GET | `/api/playrecords` | — | 全部观看记录，按 `content_key` 去重（同内容只返回最新一条，并附带归一化 `content_key` 与 `cover_server` 服务端海报地址）；同时后台回填历史记录海报 |
+| POST | `/api/playrecords` | `{ key, record }` | 新增/更新一条记录；`key` 为 `source+id`。服务端按 `content_key`（标题+年份归一化）删除同一内容在其它源下的旧记录，只保留新写入的这一条；异步保存海报并响应 `{ success, key, content_key, cover_server, replaced[] }` |
+| DELETE | `/api/playrecords?key=` | `key` | 删除记录并清理服务端保存的海报 |
+| GET | `/api/playrecords/poster?key=<source+id>&v=` | `key` | 返回该观看记录保存在服务端的海报图片；已保存直接命中磁盘/内存，未保存即时抓取并持久化（按用户鉴权） |
 | GET | `/api/favorites` | `key?` | 传 `key` 返回单条，否则返回全部收藏 |
 | POST | `/api/favorites` | `{ key, favorite }`（同现有实现） | 新增/更新收藏 |
 | DELETE | `/api/favorites?key=` | `key` | 取消收藏 |
@@ -193,4 +194,4 @@
 5. 拉流、去广告、片源聚合与择优排序的完整实现说明见 `docs/PLAYBACK.md`。
 5. 更新检查固定走 `/api/ota/check?platform=tv|mobile&current=<version>`，下载使用返回的 `assets[].downloadUrl`（已指向本机服务器，无需直连 GitHub）。
 6. v2.3.2 原生端首页/详情/用户管理：`GET /api/home` 拉取首页热门区；`GET /api/media/info?title=&year=&doubanId=` 拉取节目信息、演职员与短评；`GET /api/users` 拉取用户列表，切换用户 = 用目标用户名 `POST /api/login`，删除/添加用户 = `POST /api/admin/user`。Web 端各功能摸查见 `docs/WEB-FEATURES.md`。
-7. 海报/头像等图片统一通过 `posterProxy`（`/api/image-proxy?url=...`）拉取，服务端会缓存；原生客户端可再把图片落入本地 LRU 缓存（容量上限自动淘汰）。
+7. 海报/头像等图片统一通过 `posterProxy`（`/api/image-proxy?url=...`）拉取，服务端会缓存；原生客户端可再把图片落入本地 LRU 缓存（容量上限自动淘汰）。 v2.3.5 起，观看记录海报还会按用户持久化到服务端：`/api/playrecords` 返回每条记录的 `cover_server`，原生客户端优先请求该地址；服务端默认保存到 `.cache/playrecord-posters`（`POSTER_STORE_DIR` 可改，`POSTER_STORE_MAX_MB` 默认 512），新设备登录可直接复用已保存海报。

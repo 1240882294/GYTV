@@ -13,6 +13,7 @@ export interface PlayRecord {
   save_time: number; // 记录保存时间（时间戳）
   search_title: string; // 搜索时使用的标题
   content_key?: string; // 内容唯一标识（标题+年份），用于跨源去重，只保留一条观看记录
+  cover_server?: string; // 服务端已保存海报的访问地址（GET /api/playrecords 动态附加）
 }
 
 // 收藏数据结构

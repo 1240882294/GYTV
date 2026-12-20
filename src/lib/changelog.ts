@@ -11,6 +11,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.5',
+    date: '2026-12-20',
+    added: [
+      '🖼️ 观看记录海报服务端持久化：/api/playrecords 保存记录时异步抓取并落盘用户海报，GET 列表附带 cover_server 地址，新增 GET /api/playrecords/poster 直接返回服务端已保存海报（首次回源后长期保存，默认 512MB LRU，可用 POSTER_STORE_DIR / POSTER_STORE_MAX_MB 调整）',
+      '🚀 历史观看记录海报后台回填：读取列表时自动补齐旧记录海报到服务端，新设备登录后无需逐张等待原图床加载',
+    ],
+    changed: [
+      '🧹 删除观看记录 / 跨源覆盖旧记录时同步清理对应的服务端海报文件',
+      '♻️ 图片抓取安全校验与重定向逻辑抽取到 src/lib/image-fetch.ts，供 /api/image-proxy 与观看记录海报复用',
+    ],
+    fixed: [],
+  },
+  {
     version: '2.3.4',
     date: '2026-12-19',
     added: [],

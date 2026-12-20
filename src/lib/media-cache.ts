@@ -321,6 +321,10 @@ export function setImageCache(
   );
 }
 
+export function deleteImageCache(key: string): void {
+  getBundle().image.delete(key);
+}
+
 // ============ 统计与管理 ============
 
 export function getMediaCacheStats(): {

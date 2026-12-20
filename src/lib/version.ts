@@ -4,12 +4,12 @@
  */
 
 // 版本常量
-const CURRENT_SEMANTIC_VERSION = '2.3.4';
+const CURRENT_SEMANTIC_VERSION = '2.3.5';
 export const CURRENT_VERSION = CURRENT_SEMANTIC_VERSION;
 
 // 硬编码的构建时间戳(每次发布时更新)
 // 这是最后的回退值,确保即使所有文件读取都失败也能有一个基准
-export const BUILD_TIMESTAMP = '20260608222514';
+export const BUILD_TIMESTAMP = '20261220110320';
 
 const DEFAULT_UPDATE_REPO = 'Decohererk/DecoTV';
 const UPDATE_REPO = process.env.NEXT_PUBLIC_UPDATE_REPO || DEFAULT_UPDATE_REPO;

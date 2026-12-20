@@ -10,6 +10,12 @@ import {
   dedupePlayRecords,
 } from '@/lib/play-record-dedupe';
 import { PlayRecord } from '@/lib/types';
+import {
+  backfillPosters,
+  buildServerCoverUrl,
+  deleteStoredPoster,
+  schedulePosterSave,
+} from '@/lib/playrecord-poster';
 
 export const runtime = 'nodejs';
 
@@ -110,9 +116,13 @@ export async function GET(request: NextRequest) {
         {
           ...record,
           content_key: buildPlayRecordContentKey(record),
+          cover_server: buildServerCoverUrl(key, record.cover),
         },
       ]),
     );
+
+    // 历史观看记录海报后台回填到服务端，新设备登录后可直接从服务端获取
+    backfillPosters(auth.username, normalizedRecords);
 
     return NextResponse.json(normalizedRecords, {
       status: 200,
@@ -189,11 +199,23 @@ export async function POST(request: NextRequest) {
 
     await db.savePlayRecord(auth.username, source, id, normalizedRecord);
 
+    // 跨源覆盖删除旧记录时同步清理旧海报
+    await Promise.all(
+      replacedKeys.map(async (existingKey) => {
+        await deleteStoredPoster(auth.username, existingKey).catch(
+          () => undefined,
+        );
+      }),
+    );
+    // 异步保存本记录海报到服务端（不阻塞保存接口）
+    schedulePosterSave(auth.username, key, normalizedRecord.cover);
+
     return NextResponse.json(
       {
         success: true,
         key,
         content_key: normalizedRecord.content_key,
+        cover_server: buildServerCoverUrl(key, normalizedRecord.cover),
         replaced: replacedKeys,
       },
       { status: 200, headers: corsHeaders() },
@@ -231,6 +253,7 @@ export async function DELETE(request: NextRequest) {
 
         await db.deletePlayRecord(auth.username, source, id);
       }
+      await deleteStoredPoster(auth.username, key).catch(() => undefined);
     } else {
       const all = await db.getAllPlayRecords(auth.username);
       await Promise.all(
@@ -238,10 +261,16 @@ export async function DELETE(request: NextRequest) {
           const [source, id] = rawKey.split('+');
           if (source && id) {
             await db.deletePlayRecord(auth.username, source, id);
+            await deleteStoredPoster(auth.username, rawKey).catch(
+              () => undefined,
+            );
             return;
           }
 
           await db.deletePlayRecordByKey(auth.username, rawKey);
+          await deleteStoredPoster(auth.username, rawKey).catch(
+            () => undefined,
+          );
         }),
       );
     }
