@@ -20,8 +20,8 @@ playbackUrl（可为 /api/proxy/m3u8-filter 签名代理地址，或直连 mp4/m
 关键实现：
 
 - `src/lib/playback-url-resolver.ts`：解析重定向（最多 3 跳）、播放页/脚本中的真实媒体地址，识别 `hls | file | page | unknown`，结果缓存 5 分钟。
-- `src/lib/playback-probe.ts`：`probePlaybackUrl` 拉取清单并检查 `#EXT-X-STREAM-INF`、首变体、首分片（`MEDIA_PROBE_BYTES = 384KB`），计算 `startupTimeMs`、`speedKBps`、`quality`、`pingTime`、`status(ok|partial|failed)`、`playable`、`failureKind`。代理地址探测失败会回退直连探测（`probeDirectHlsFallback`）。
-- `src/app/api/playback/probe/route.ts`：需登录 Cookie，返回 `{ playbackUrl, resolvedUrl, proxied, quality, loadSpeed, speedKBps, startupTimeMs, pingTime, status, playable, hasError, failureKind, mediaType, ... }`。当传入的是本服务已签名的 `/api/proxy/m3u8-filter` 地址时，`src/lib/internal-playback.ts` 会解包出上游地址直接探测（兼容 `localhost`/`127.0.0.1` 回环别名与反代 Host），`playbackUrl` 原样返回该签名代理地址，不二次包裹、不回退丢失代理；普通外部地址仍由 `selectEffectivePlaybackTarget` 选择探测后可用的地址。`/api/playback/resolve` 对已签名代理地址同样原样返回。
+- `src/lib/playback-probe.ts`：`probePlaybackUrl` 拉取清单并检查 `#EXT-X-STREAM-INF`、首变体、首分片（`MEDIA_PROBE_BYTES = 384KB`），计算 `startupTimeMs`、`speedKBps`、`quality`、`pingTime`、`status(ok|partial|failed)`、`playable`、`failureKind`。代理地址探测失败会回退直连探测（`probeDirectHlsFallback`）。 v2.3.7 起 `probePlaybackUrl` 增加整体超时保护：超过 `timeoutMs`（最低 300ms）未完成时返回 `status=partial`（`failureKind=timeout`，保留原播放地址）。
+- `src/app/api/playback/probe/route.ts`（v2.3.7 起整体预算 `timeoutMs - 100ms`、最低 800ms，到点返回 `status=partial` + `budgetTimeout=true` 的降级结果，响应头 `X-GYTV-Probe-Budget`）：需登录 Cookie，返回 `{ playbackUrl, resolvedUrl, proxied, quality, loadSpeed, speedKBps, startupTimeMs, pingTime, status, playable, hasError, failureKind, mediaType, ... }`。当传入的是本服务已签名的 `/api/proxy/m3u8-filter` 地址时，`src/lib/internal-playback.ts` 会解包出上游地址直接探测（兼容 `localhost`/`127.0.0.1` 回环别名与反代 Host），`playbackUrl` 原样返回该签名代理地址，不二次包裹、不回退丢失代理；普通外部地址仍由 `selectEffectivePlaybackTarget` 选择探测后可用的地址。`/api/playback/resolve` 对已签名代理地址同样原样返回。
 - 客户端播放时直接使用 `playbackUrl`，无需自己拼接签名或处理 302。
 
 ## 2. 去广告实现（服务端 m3u8 广告分段过滤）
@@ -48,7 +48,7 @@ playbackUrl（可为 /api/proxy/m3u8-filter 签名代理地址，或直连 mp4/m
 - 可用源来自 `getAvailableApiSites(username)`（后台配置的 `SourceConfig`，按用户权限过滤，按 `adult`/`filter` 参数以及全局 `DisableYellowFilter` 过滤成人源）。
 - `GET /api/search?q=`（`src/app/api/search/route.ts`）：
   1. `toSimplified(q)` 将繁体转简体，原文与简体同时作为查询词；
-  2. 对每个可用站点并发调用 `searchFromApi(site, q)`，每个请求 20 秒超时（失败只跳过该源，不拖垮整体）；
+  2. 对每个可用站点并发调用 `searchFromApi(site, q)`，每个请求 20 秒超时（失败只跳过该源，不拖垮整体）；v2.3.7 起聚合总预算默认 3000ms（`budgetMs` 或 `SEARCH_BUDGET_MS` 可调），预算到点先返回已完成源（`partial=true`），其余源后台继续并写入单源缓存；完整结果缓存 60 秒、partial 结果缓存 8 秒；
   3. `searchFromApi`（`src/lib/downstream.ts`）解析 CMS `vod_play_url`：按 `$$$` 分播放组、`#` 分集、`$` 分割标题和地址，取集数最多的组作为 `episodes`，并识别清晰度 `resolution_level`；
   4. 按 `source|id` 去重；
   5. 成人过滤：`site.is_adult` 或 `type_name` 命中敏感词则剔除；

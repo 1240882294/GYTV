@@ -1,4 +1,4 @@
-# GYTV 服务端 API 参考（v2.3.6）
+# GYTV 服务端 API 参考（v2.3.7）
 
 本文档面向 GYTV 手机端 / TV 端原生客户端开发，覆盖服务端当前全部 HTTP 接口。接口清单与源码一一对应（`src/app/api/**/route.ts`），每次服务端改动都需同步更新本文件。
 
@@ -72,14 +72,14 @@
 
 | 方法 | 路径 | 参数 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/search` | `q`（必填）、`adult`、`filter`、画质参数 | 聚合搜索全部可用源，返回 `{ results: [...], normalizedQuery }`；`results` 内每个分组含 `source` 信息与 `list` 条目（标题、年份、海报、`episodes` 等） |
+| GET | `/api/search` | `q`（必填）、`adult`、`filter`、画质参数、`budgetMs?`（v2.3.7） | 聚合搜索全部可用源，返回 `{ results: [...], normalizedQuery, partial, sourcesCompleted, sourcesTotal }`；`results` 内每个分组含 `source` 信息与 `list` 条目（标题、年份、海报、`episodes` 等）。v2.3.7 起设聚合总预算（默认 3000ms，`budgetMs` 或 `SEARCH_BUDGET_MS` 可调 500~15000ms）：预算内先返回已完成源的结果，`partial=true` 表示仍有慢源在后台继续并写入单源缓存；完整结果缓存 60 秒、partial 缓存 8 秒（LRU 200）；响应头 `X-GYTV-Search-Budget` / `X-GYTV-Search-Partial` / `X-GYTV-Search-Cache: hit|miss` / `X-GYTV-Search-Sources: 完成/总数` |
 | GET | `/api/search/one` | `q`、`resourceId`（均为必填） | 只搜索单个源，OrionTV 兼容；返回 `{ result, error? }` |
 | GET | `/api/search/resources` | 同上 | 源列表 |
 | GET | `/api/search/suggestions` | `q` | 搜索建议词 `{ suggestions:[{ text, type, score }], cached }`；v2.3.2 起并发查询最多 3 个片源并写服务端缓存（默认 120 秒） |
 | GET | `/api/search/ws` | `q` | WebSocket 风格的流式搜索（SSE/流响应），用于边搜边展示 |
 | GET | `/api/detail` | `source`、`id` | 资源详情与剧集列表；`source` 为源 key 或 `private_library`。返回对象含 `title/episodes/...`，`Cache-Control: private, max-age=30` |
 | GET | `/api/playback/resolve` | `source`、`url` | 解析真实播放地址（处理跳转、签名、m3u8）；已是本服务签名代理地址时原样返回不二次包裹 |
-| GET | `/api/playback/probe` | `url`、`source?`、`timeoutMs?` | 探测播放地址可用性与清晰度；传入签名 `/api/proxy/m3u8-filter` 地址时直接探测上游并原样返回该代理 `playbackUrl`（v2.2.1） |
+| GET | `/api/playback/probe` | `url`、`source?`、`timeoutMs?` | 探测播放地址可用性与清晰度；传入签名 `/api/proxy/m3u8-filter` 地址时直接探测上游并原样返回该代理 `playbackUrl`（v2.2.1）；v2.3.7 起整体预算为 `timeoutMs - 100ms`（最低 800ms），到点返回 `status=partial` 的降级结果（`budgetTimeout=true`、保留原地址、`playable` 不判死），响应头 `X-GYTV-Probe-Budget` |
 | GET | `/api/proxy/m3u8-filter` | `url`、`sig`、`referer?`、`adfilter?` | m3u8 广告过滤与重写代理；内部调用需带签名（服务端下发播放地址时生成） |
 | GET/HEAD | `/api/proxy/m3u8-asset` | `url`、`sig`、`kind=segment|key`、`referer?` | 过滤后 m3u8 的切片/密钥代理，带签名校验 |
 | GET | `/api/proxy/cms` | `url`、`adult?`、`filter?` | 通用 CMS/JSON 接口代理（带域名白名单） |

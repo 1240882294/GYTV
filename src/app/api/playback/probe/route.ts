@@ -23,6 +23,7 @@ export const runtime = 'nodejs';
 const DEFAULT_PROBE_TIMEOUT_MS = 8000;
 const MIN_PROBE_TIMEOUT_MS = 2500;
 const MAX_PROBE_TIMEOUT_MS = 15000;
+const PROBE_BUDGET_MARGIN_MS = 100;
 
 function clampProbeTimeout(rawValue: string | null): number {
   const value = Number(rawValue);
@@ -94,6 +95,28 @@ function buildProbePartial(input: {
   };
 }
 
+/**
+ * v2.3.7：探测整体预算到点时的降级返回（partial 而非 failed）。
+ * 客户端把 partial 当作「连通但未完全确认」，仍可优先尝试该线路，不会直接判死。
+ */
+function buildProbeBudgetTimeoutPayload(rawUrl: string) {
+  return {
+    ...buildProbePartial({
+      message: '预检超出时间预算，播放时继续尝试',
+      failureKind: 'timeout',
+      mediaType: 'unknown',
+      resolvedUrl: rawUrl,
+    }),
+    originalUrl: rawUrl,
+    playbackUrl: rawUrl,
+    resolvedUrl: rawUrl,
+    mediaType: 'unknown',
+    resolved: false,
+    proxied: false,
+    budgetTimeout: true,
+  };
+}
+
 export async function GET(request: NextRequest) {
   const authResult = verifyApiAuth(request);
   if (!authResult.isValid) {
@@ -128,28 +151,40 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const internalPlaybackUrl = resolveInternalPlaybackUrl(request, rawUrl);
-  const internalProxy = internalPlaybackUrl
-    ? unwrapInternalProxyPlaybackUrl(internalPlaybackUrl)
-    : null;
-  const resolution = internalPlaybackUrl
-    ? {
-        originalUrl: rawUrl,
-        resolvedUrl: internalPlaybackUrl,
-        mediaType: isLikelyHlsUrl(internalPlaybackUrl)
-          ? ('hls' as const)
-          : ('file' as const),
-        resolved: false,
-        referer: internalProxy?.referer,
-        contentType: undefined,
-      }
-    : await resolveExternalPlaybackUrl(rawUrl);
-  let playbackUrl = resolution.resolvedUrl || rawUrl;
-  let proxied = false;
+  // v2.3.7：解析 + 多阶段探测纳入同一个时间预算，避免解析页面/多级清单/分片测速串行叠加到 4~5 秒
+  const budgetMs = Math.max(
+    800,
+    timeoutMs - PROBE_BUDGET_MARGIN_MS,
+  );
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<Record<string, any>>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(buildProbeBudgetTimeoutPayload(rawUrl));
+    }, budgetMs);
+  });
 
-  if (!playbackUrl || resolution.mediaType === 'page') {
-    return NextResponse.json(
-      {
+  const runProbe = async (): Promise<Record<string, any>> => {
+    const internalPlaybackUrl = resolveInternalPlaybackUrl(request, rawUrl);
+    const internalProxy = internalPlaybackUrl
+      ? unwrapInternalProxyPlaybackUrl(internalPlaybackUrl)
+      : null;
+    const resolution = internalPlaybackUrl
+      ? {
+          originalUrl: rawUrl,
+          resolvedUrl: internalPlaybackUrl,
+          mediaType: isLikelyHlsUrl(internalPlaybackUrl)
+            ? ('hls' as const)
+            : ('file' as const),
+          resolved: false,
+          referer: internalProxy?.referer,
+          contentType: undefined,
+        }
+      : await resolveExternalPlaybackUrl(rawUrl);
+    let playbackUrl = resolution.resolvedUrl || rawUrl;
+    let proxied = false;
+
+    if (!playbackUrl || resolution.mediaType === 'page') {
+      return {
         ...buildProbePartial({
           message:
             resolution.error || '播放页已连通，等待播放时进一步解析媒体地址',
@@ -161,48 +196,41 @@ export async function GET(request: NextRequest) {
         playbackUrl,
         resolved: resolution.resolved,
         proxied,
-      },
-      {
-        headers: {
-          'Cache-Control': 'no-store',
-        },
-      },
-    );
-  }
-
-  try {
-    const config = await getConfig();
-    if (
-      !internalPlaybackUrl &&
-      source !== 'private_library' &&
-      isLikelyHlsUrl(playbackUrl) &&
-      shouldUseServerSideEpisodeProxy(config, request) &&
-      !isSourceAdFilterDisabled(config, source)
-    ) {
-      const proxiedUrl = buildFilterProxyUrl(
-        request,
-        playbackUrl,
-        resolution.referer,
-      );
-      proxied = proxiedUrl !== playbackUrl;
-      playbackUrl = proxiedUrl;
+      };
     }
-  } catch {
-    // Keep the resolved direct URL when config lookup fails.
-  }
 
-  if (internalProxy) {
-    // 已签名的同源代理地址：直接探测其上游地址，避免在 Docker/反代下
-    // 自请求外部端口失败；返回给客户端的仍是原始签名代理地址（不再二次包裹）。
-    const probeResult = await probePlaybackUrl(internalProxy.upstreamUrl, {
-      request,
-      timeoutMs,
-      referer: internalProxy.referer,
-      mediaType: resolution.mediaType,
-    });
+    try {
+      const config = await getConfig();
+      if (
+        !internalPlaybackUrl &&
+        source !== 'private_library' &&
+        isLikelyHlsUrl(playbackUrl) &&
+        shouldUseServerSideEpisodeProxy(config, request) &&
+        !isSourceAdFilterDisabled(config, source)
+      ) {
+        const proxiedUrl = buildFilterProxyUrl(
+          request,
+          playbackUrl,
+          resolution.referer,
+        );
+        proxied = proxiedUrl !== playbackUrl;
+        playbackUrl = proxiedUrl;
+      }
+    } catch {
+      // Keep the resolved direct URL when config lookup fails.
+    }
 
-    return NextResponse.json(
-      {
+    if (internalProxy) {
+      // 已签名的同源代理地址：直接探测其上游地址，避免在 Docker/反代下
+      // 自请求外部端口失败；返回给客户端的仍是原始签名代理地址（不再二次包裹）。
+      const probeResult = await probePlaybackUrl(internalProxy.upstreamUrl, {
+        request,
+        timeoutMs,
+        referer: internalProxy.referer,
+        mediaType: resolution.mediaType,
+      });
+
+      return {
         ...probeResult,
         originalUrl: resolution.originalUrl || rawUrl,
         playbackUrl: internalProxy.clientUrl,
@@ -212,29 +240,22 @@ export async function GET(request: NextRequest) {
         proxied: true,
         contentType: resolution.contentType,
         referer: internalProxy.referer,
-      },
-      {
-        headers: {
-          'Cache-Control': 'no-store',
-        },
-      },
-    );
-  }
+      };
+    }
 
-  const probeResult = await probePlaybackUrl(playbackUrl, {
-    request,
-    timeoutMs,
-    referer: resolution.referer,
-    mediaType: resolution.mediaType,
-  });
-  const effectiveTarget = selectEffectivePlaybackTarget({
-    playbackUrl,
-    resolvedUrl: probeResult.resolvedUrl,
-    proxied,
-  });
+    const probeResult = await probePlaybackUrl(playbackUrl, {
+      request,
+      timeoutMs,
+      referer: resolution.referer,
+      mediaType: resolution.mediaType,
+    });
+    const effectiveTarget = selectEffectivePlaybackTarget({
+      playbackUrl,
+      resolvedUrl: probeResult.resolvedUrl,
+      proxied,
+    });
 
-  return NextResponse.json(
-    {
+    return {
       ...probeResult,
       originalUrl: resolution.originalUrl || rawUrl,
       playbackUrl: effectiveTarget.playbackUrl,
@@ -244,11 +265,20 @@ export async function GET(request: NextRequest) {
       proxied: effectiveTarget.proxied,
       contentType: resolution.contentType,
       referer: resolution.referer,
-    },
-    {
+    };
+  };
+
+  try {
+    const payload = await Promise.race([runProbe(), timeoutPromise]);
+    return NextResponse.json(payload, {
       headers: {
         'Cache-Control': 'no-store',
+        'X-GYTV-Probe-Budget': `${budgetMs}ms`,
       },
-    },
-  );
+    });
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
 }

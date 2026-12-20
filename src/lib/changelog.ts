@@ -11,6 +11,21 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.7',
+    date: '2026-12-20',
+    added: [
+      '⏱️ /api/search 聚合总预算：默认 3000ms（请求参数 budgetMs 或环境变量 SEARCH_BUDGET_MS 可调，范围 500~15000ms），预算内先返回已完成源的结果并标记 partial=true，未完成源在后台继续搜索并写入单源缓存，不再被单个慢源拖满整个搜索请求；响应新增 partial/sourcesCompleted/sourcesTotal/normalizedQuery 与 X-GYTV-Search-Budget/Partial/Cache/Sources 响应头',
+      '⚡ 聚合搜索结果分级缓存：完整结果缓存 60 秒、partial 结果缓存 8 秒（LRU 200 条），相同关键词并发/短时间重复搜索直接命中',
+      '🛟 /api/playback/probe 整体预算与 probePlaybackUrl 超时保护：按时长预算（timeoutMs - 100ms，最低 800ms）到点返回 status=partial 的降级结果（budgetTimeout=true，保留原播放地址，不判死线路），响应头 X-GYTV-Probe-Budget，单个挂起源不再拖死整次探测',
+    ],
+    changed: [
+      '📱 配合手机端 V1.5.21 / TV 端 T2.4.11：详情返回即探测当前源、搜索与探测并行；沿用上次线路可用提前结束等待、不可用自动回退其它候选；已知线路全部失败时每集自动补搜一次其它片源',
+    ],
+    fixed: [
+      '🐢 修复片源聚合搜索偶发 3.5s~9s 不返回时客户端串行等待超时叠加、起播慢与沿用线路不可用直接报错的问题',
+    ],
+  },
+  {
     version: '2.3.6',
     date: '2026-12-20',
     added: [

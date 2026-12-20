@@ -7,7 +7,7 @@
 </h1>
 
 > 🚀 **GYTV 专属镜像**：`ghcr.io/1240882294/gytv:latest`（多架构 `linux/amd64` + `linux/arm64`，匿名可拉取）  
-> 本仓库是 [Decohererk/DecoTV](https://github.com/Decohererk/DecoTV) 的镜像与二次开发版本，当前服务端版本 **v2.3.6**：已移除服务端 TVBox 与直播功能，新增远程更新代理（OTA，见 [docs/OTA.md](./docs/OTA.md)）、观看记录跨源覆盖与播放链路（见 [docs/PLAYBACK.md](./docs/PLAYBACK.md)）、服务端缓存层与原生端首页/节目信息/短评/用户管理接口（见 [docs/WEB-FEATURES.md](./docs/WEB-FEATURES.md) 与 [docs/API.md](./docs/API.md)）、公共海报与首页数据服务端磁盘持久化（v2.3.6，`/api/image-proxy` 海报落盘 + `/api/home` 磁盘快照与公共海报预热）；独立客户端仓库为 [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) 与 [GYTV-TV](https://github.com/1240882294/GYTV-TV)，双方云端构建的 APK 发布在各自 Release（手机端版本线 `V1.x`、TV 端版本线 `T2.x`（数字段不重叠），如 `gytv-mobile-V1.5.17.apk` / `gytv-tv-T2.4.7.apk`）。
+> 本仓库是 [Decohererk/DecoTV](https://github.com/Decohererk/DecoTV) 的镜像与二次开发版本，当前服务端版本 **v2.3.7**：已移除服务端 TVBox 与直播功能，新增远程更新代理（OTA，见 [docs/OTA.md](./docs/OTA.md)）、观看记录跨源覆盖与播放链路（见 [docs/PLAYBACK.md](./docs/PLAYBACK.md)）、服务端缓存层与原生端首页/节目信息/短评/用户管理接口（见 [docs/WEB-FEATURES.md](./docs/WEB-FEATURES.md) 与 [docs/API.md](./docs/API.md)）、公共海报与首页数据服务端磁盘持久化（v2.3.6，`/api/image-proxy` 海报落盘 + `/api/home` 磁盘快照与公共海报预热）、聚合搜索/播放探测总预算与分级缓存（v2.3.7，`/api/search` 默认 3 秒预算返回 partial + 结果缓存，`/api/playback/probe` 预算到点 partial 降级）；独立客户端仓库为 [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) 与 [GYTV-TV](https://github.com/1240882294/GYTV-TV)，双方云端构建的 APK 发布在各自 Release（手机端版本线 `V1.x`、TV 端版本线 `T2.x`（数字段不重叠），如 `gytv-mobile-V1.5.17.apk` / `gytv-tv-T2.4.7.apk`）。
 >
 > 📱 **客户端安装包下载**
 >
@@ -324,6 +324,7 @@ volumes:
 | ⬇️ 下载缓存 | 建议挂载 `/app/.cache/ffmpeg-downloads`，避免容器重建时丢失已转存文件 |
 | 🖼️ 观看记录海报 | v2.3.5 起自动保存到 `/app/.cache/playrecord-posters`（`POSTER_STORE_DIR` 可改，`POSTER_STORE_MAX_MB` 默认 512）；建议挂载持久卷，避免容器重建后新设备重新回源拉取海报 |
 | 🎬 公共海报/首页数据 | v2.3.6 起 `/api/image-proxy` 抓取成功的海报（首页热门/新番/详情/搜索等所有用户共用）落盘到 `/app/.cache/shared-posters`，`/api/home` 聚合结果写磁盘快照到 `/app/.cache/home-data` 并后台预热四个分类全部公共海报；`SHARED_POSTER_STORE_DIR`、`SHARED_POSTER_STORE_MAX_MB`（默认 512）、`HOME_DATA_STORE_DIR` 可改，建议同时挂载 `gytv-shared-posters` / `gytv-home-data` 持久卷，容器重建或服务重启后可秒级复用 |
+| ⏱️ 搜索/探测预算 | v2.3.7 起 `/api/search` 默认 3000ms 总预算（请求 `budgetMs` 或 `SEARCH_BUDGET_MS` 可调，500~15000ms），到点先返回已完成源并标记 `partial`，慢源后台继续并写单源缓存；完整结果缓存 60 秒、partial 缓存 8 秒；`/api/playback/probe` 按 `timeoutMs` 预算到点返回 `status=partial`（`budgetTimeout=true`）而不判死线路 |
 
 ### 🏡 免登录家庭模式
 

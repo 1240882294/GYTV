@@ -775,6 +775,42 @@ export async function probePlaybackUrl(
     });
   }
 
+  // v2.3.7：整体时间预算，避免多阶段（清单 → 子清单 → 首片段）各自超时叠加导致 4~5 秒才返回；
+  // 预算到点先返回 partial（播放时继续尝试），不把线路误判为 failed。
+  const timeoutMs = Math.max(300, Math.round(options.timeoutMs || 0));
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutResult = new Promise<PlaybackProbeResult>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(
+        buildResult({
+          status: 'partial',
+          message: '预检超时，播放时继续尝试',
+          failureKind: 'timeout',
+          resolvedUrl: playbackUrl,
+          mediaType: options.mediaType || 'unknown',
+        }),
+      );
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([
+      probePlaybackUrlInternal(playbackUrl, options),
+      timeoutResult,
+    ]);
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+async function probePlaybackUrlInternal(
+  playbackUrl: string,
+  options: ProbeFetchOptions & {
+    mediaType?: PlaybackProbeMediaType;
+  },
+): Promise<PlaybackProbeResult> {
   try {
     if (options.mediaType === 'hls') {
       return await probeHlsPlaybackUrl(playbackUrl, options);
