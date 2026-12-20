@@ -7,14 +7,14 @@
 </h1>
 
 > 🚀 **GYTV 专属镜像**：`ghcr.io/1240882294/gytv:latest`（多架构 `linux/amd64` + `linux/arm64`，匿名可拉取）  
-> 本仓库是 [Decohererk/DecoTV](https://github.com/Decohererk/DecoTV) 的镜像与二次开发版本，当前服务端版本 **v2.3.4**：已移除服务端 TVBox 与直播功能，新增远程更新代理（OTA，见 [docs/OTA.md](./docs/OTA.md)）、观看记录跨源覆盖与播放链路（见 [docs/PLAYBACK.md](./docs/PLAYBACK.md)）、服务端缓存层与原生端首页/节目信息/短评/用户管理接口（见 [docs/WEB-FEATURES.md](./docs/WEB-FEATURES.md) 与 [docs/API.md](./docs/API.md)）；独立客户端仓库为 [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) 与 [GYTV-TV](https://github.com/1240882294/GYTV-TV)，双方云端构建的 APK 发布在各自 Release（手机端版本线 `V1.x`、TV 端版本线 `T2.x`（数字段不重叠），如 `gytv-mobile-V1.4.0.apk` / `gytv-tv-T2.0.0.apk`）。
+> 本仓库是 [Decohererk/DecoTV](https://github.com/Decohererk/DecoTV) 的镜像与二次开发版本，当前服务端版本 **v2.3.6**：已移除服务端 TVBox 与直播功能，新增远程更新代理（OTA，见 [docs/OTA.md](./docs/OTA.md)）、观看记录跨源覆盖与播放链路（见 [docs/PLAYBACK.md](./docs/PLAYBACK.md)）、服务端缓存层与原生端首页/节目信息/短评/用户管理接口（见 [docs/WEB-FEATURES.md](./docs/WEB-FEATURES.md) 与 [docs/API.md](./docs/API.md)）、公共海报与首页数据服务端磁盘持久化（v2.3.6，`/api/image-proxy` 海报落盘 + `/api/home` 磁盘快照与公共海报预热）；独立客户端仓库为 [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) 与 [GYTV-TV](https://github.com/1240882294/GYTV-TV)，双方云端构建的 APK 发布在各自 Release（手机端版本线 `V1.x`、TV 端版本线 `T2.x`（数字段不重叠），如 `gytv-mobile-V1.5.17.apk` / `gytv-tv-T2.4.7.apk`）。
 >
 > 📱 **客户端安装包下载**
 >
 > | 端 | 最新版本 | 直接下载 | 仓库 / 全部版本 |
 > | --- | --- | --- | --- |
-> | Android TV 电视端 | `T2.0.0`（`T2.x` 线） | [⬇️ gytv-tv-T2.0.0.apk](https://github.com/1240882294/GYTV-TV/releases/download/T2.0.0/gytv-tv-T2.0.0.apk) | [GYTV-TV](https://github.com/1240882294/GYTV-TV) · [Releases](https://github.com/1240882294/GYTV-TV/releases) |
-> | Android 手机端 | `V1.4.0`（`V1.x` 线） | [⬇️ gytv-mobile-V1.4.0.apk](https://github.com/1240882294/GYTV-Mobile/releases/download/V1.4.0/gytv-mobile-V1.4.0.apk) | [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) · [Releases](https://github.com/1240882294/GYTV-Mobile/releases) |
+> | Android TV 电视端 | `T2.4.7`（`T2.x` 线） | [⬇️ gytv-tv-T2.4.7.apk](https://github.com/1240882294/GYTV-TV/releases/download/T2.4.7/gytv-tv-T2.4.7.apk) | [GYTV-TV](https://github.com/1240882294/GYTV-TV) · [Releases](https://github.com/1240882294/GYTV-TV/releases) |
+> | Android 手机端 | `V1.5.17`（`V1.x` 线） | [⬇️ gytv-mobile-V1.5.17.apk](https://github.com/1240882294/GYTV-Mobile/releases/download/V1.5.17/gytv-mobile-V1.5.17.apk) | [GYTV-Mobile](https://github.com/1240882294/GYTV-Mobile) · [Releases](https://github.com/1240882294/GYTV-Mobile/releases) |
 >
 > 🎬 **GYTV**（基于 **DecoTV**）是一个开箱即用的、跨平台的影视聚合播放器。它基于 **Next.js 16** + **Tailwind&nbsp;CSS 4** + **TypeScript 5** 构建，支持多资源搜索、在线播放、收藏同步、播放记录、云端存储，让你可以随时随地畅享海量免费影视内容。**支持本地无数据库模式、CMS 全量代理、隐私纵深防御等企业级特性。**
 
@@ -303,9 +303,13 @@ services:
     volumes:
       - gytv-downloads:/app/.cache/ffmpeg-downloads
       - gytv-posters:/app/.cache/playrecord-posters
+      - gytv-shared-posters:/app/.cache/shared-posters
+      - gytv-home-data:/app/.cache/home-data
 volumes:
   gytv-downloads:
   gytv-posters:
+  gytv-shared-posters:
+  gytv-home-data:
 ```
 
 #### 重要说明
@@ -319,6 +323,7 @@ volumes:
 | ⚠️ 多端同步 | 不支持，每个浏览器独立存储                                            |
 | ⬇️ 下载缓存 | 建议挂载 `/app/.cache/ffmpeg-downloads`，避免容器重建时丢失已转存文件 |
 | 🖼️ 观看记录海报 | v2.3.5 起自动保存到 `/app/.cache/playrecord-posters`（`POSTER_STORE_DIR` 可改，`POSTER_STORE_MAX_MB` 默认 512）；建议挂载持久卷，避免容器重建后新设备重新回源拉取海报 |
+| 🎬 公共海报/首页数据 | v2.3.6 起 `/api/image-proxy` 抓取成功的海报（首页热门/新番/详情/搜索等所有用户共用）落盘到 `/app/.cache/shared-posters`，`/api/home` 聚合结果写磁盘快照到 `/app/.cache/home-data` 并后台预热四个分类全部公共海报；`SHARED_POSTER_STORE_DIR`、`SHARED_POSTER_STORE_MAX_MB`（默认 512）、`HOME_DATA_STORE_DIR` 可改，建议同时挂载 `gytv-shared-posters` / `gytv-home-data` 持久卷，容器重建或服务重启后可秒级复用 |
 
 ### 🏡 免登录家庭模式
 
@@ -642,7 +647,7 @@ Emby / Jellyfin 快速使用：
 ### 3) 推荐环境与可选变量
 
 - 推荐：Docker / VPS（稳定支持浏览器下载 + FFmpeg 转存）。
-- 推荐挂载：`/app/.cache/ffmpeg-downloads`，用于保存服务端转存的临时成品文件；同时建议挂载 `/app/.cache/playrecord-posters`（或直接挂载 `/app/.cache`），用于持久保存各用户观看记录海报。
+- 推荐挂载：`/app/.cache/ffmpeg-downloads`，用于保存服务端转存的临时成品文件；同时建议挂载 `/app/.cache/playrecord-posters`、`/app/.cache/shared-posters`、`/app/.cache/home-data`（或直接挂载 `/app/.cache`），用于持久保存观看记录海报和公共海报/首页数据快照。
 - 可选变量：
 - `FFMPEG_PATH`：自定义 ffmpeg 可执行路径。
 - `FFPROBE_PATH`：自定义 ffprobe 可执行路径。
@@ -650,6 +655,9 @@ Emby / Jellyfin 快速使用：
 - `FFMPEG_ALLOW_SERVERLESS=true`：仅在你明确具备可执行二进制能力时使用。
 - `POSTER_STORE_DIR`：观看记录海报服务端保存目录（默认 `/app/.cache/playrecord-posters`）。
 - `POSTER_STORE_MAX_MB`：观看记录海报保存容量上限（默认 512MB，超出按最近使用时间 LRU 清理）。
+- `SHARED_POSTER_STORE_DIR`：公共海报服务端保存目录（默认 `/app/.cache/shared-posters`，所有用户/终端共用同一份）。
+- `SHARED_POSTER_STORE_MAX_MB`：公共海报保存容量上限（默认 512MB，超出按最近使用时间 LRU 清理）。
+- `HOME_DATA_STORE_DIR`：`/api/home` 首页公共数据磁盘快照目录（默认 `/app/.cache/home-data`，服务重启/上游异常时秒级返回并后台刷新）。
 
 VPS Docker 持久化示例：
 
@@ -664,8 +672,14 @@ services:
       - FFMPEG_MAX_CONCURRENT_JOBS=2
     volumes:
       - gytv-downloads:/app/.cache/ffmpeg-downloads
+      - gytv-posters:/app/.cache/playrecord-posters
+      - gytv-shared-posters:/app/.cache/shared-posters
+      - gytv-home-data:/app/.cache/home-data
 volumes:
   gytv-downloads:
+  gytv-posters:
+  gytv-shared-posters:
+  gytv-home-data:
 ```
 
 如果使用宿主机目录绑定，例如 `./downloads:/app/.cache/ffmpeg-downloads`，请确保目录允许容器内 UID `1001` 写入：

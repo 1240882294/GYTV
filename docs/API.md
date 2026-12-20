@@ -1,4 +1,4 @@
-# GYTV 服务端 API 参考（v2.3.4）
+# GYTV 服务端 API 参考（v2.3.6）
 
 本文档面向 GYTV 手机端 / TV 端原生客户端开发，覆盖服务端当前全部 HTTP 接口。接口清单与源码一一对应（`src/app/api/**/route.ts`），每次服务端改动都需同步更新本文件。
 
@@ -83,8 +83,8 @@
 | GET | `/api/proxy/m3u8-filter` | `url`、`sig`、`referer?`、`adfilter?` | m3u8 广告过滤与重写代理；内部调用需带签名（服务端下发播放地址时生成） |
 | GET/HEAD | `/api/proxy/m3u8-asset` | `url`、`sig`、`kind=segment|key`、`referer?` | 过滤后 m3u8 的切片/密钥代理，带签名校验 |
 | GET | `/api/proxy/cms` | `url`、`adult?`、`filter?` | 通用 CMS/JSON 接口代理（带域名白名单） |
-| GET | `/api/image-proxy` | `url` | 图片代理，解决海报/封面跨域与防盗链；v2.3.2 起带服务端图片缓存（LRU + 容量上限，响应头 `X-GYTV-Cache: hit|miss`） |
-| GET | `/api/home` | `limit?`（默认 24，最大 50）、`refresh=1?` | v2.3.2 首页聚合：`{ ok, cached, cacheAgeSeconds, hotMovies[], hotTvShows[], hotVarietyShows[], bangumiToday[], bangumiWeekday, updatedAt }`；每项 `{ id, title, poster, posterProxy, rate, year }`，`posterProxy` 为服务端 `/api/image-proxy` 地址；服务端缓存默认 300 秒 |
+| GET | `/api/image-proxy` | `url` | 图片代理，解决海报/封面跨域与防盗链；v2.3.2 起带服务端图片缓存（LRU + 容量上限，响应头 `X-GYTV-Cache: hit|miss`）；v2.3.6 起公共海报额外磁盘持久化（所有用户/终端共用，默认 `.cache/shared-posters`、`SHARED_POSTER_STORE_DIR` / `SHARED_POSTER_STORE_MAX_MB` 可调，512MB LRU），内存未命中先读磁盘、命中直接返回，回源成功后同步落盘，响应头 `X-GYTV-Poster-Cache: memory|disk` |
+| GET | `/api/home` | `limit?`（默认 24，最大 50）、`refresh=1?` | v2.3.2 首页聚合：`{ ok, cached, cacheAgeSeconds, hotMovies[], hotTvShows[], hotVarietyShows[], bangumiToday[], bangumiWeekday, updatedAt }`；每项 `{ id, title, poster, posterProxy, rate, year }`，`posterProxy` 为服务端 `/api/image-proxy` 地址；服务端缓存默认 300 秒；v2.3.6 起聚合结果同时写入磁盘快照（默认 `.cache/home-data`、`HOME_DATA_STORE_DIR` 可调），内存未命中先读磁盘快照秒级返回（跨天/过期后台刷新），计算完成后后台预热四个分类全部公共海报到共享海报磁盘缓存 |
 | GET | `/api/media/info` | `title?`、`year?`、`doubanId?`、`tmdbId?`、`comments=0?`、`recommends=0?`（`title`/`doubanId` 至少一个） | v2.3.2 节目信息：`{ ok, cached, source:'douban'|'tmdb'|'none', doubanId, tmdbId, tmdbType, title, originalTitle, year, poster, posterProxy, rating, ratingCount, genres[], countries[], durations[], directors[{name,avatar,role}], casts[{name,avatar,role}], tags[], summary, recommends[{id,title,poster,year,rate}], comments[{id,author,avatar,stars,date,content,usefulCount}], commentsTotal }`；豆瓣优先、TMDB 兜底；服务端缓存默认 1800 秒 |
 | GET | `/api/download/ffmpeg` | `id` | FFmpeg 下载任务查询/创建（GET/POST） |
 | GET | `/api/download/ffmpeg/file` | `id` | 下载已转码文件 |
@@ -99,7 +99,7 @@
 | GET | `/api/playrecords` | — | 全部观看记录，按 `content_key` 去重（同内容只返回最新一条，并附带归一化 `content_key` 与 `cover_server` 服务端海报地址）；同时后台回填历史记录海报 |
 | POST | `/api/playrecords` | `{ key, record }` | 新增/更新一条记录；`key` 为 `source+id`。服务端按 `content_key`（标题+年份归一化）删除同一内容在其它源下的旧记录，只保留新写入的这一条；异步保存海报并响应 `{ success, key, content_key, cover_server, replaced[] }` |
 | DELETE | `/api/playrecords?key=` | `key` | 删除记录并清理服务端保存的海报 |
-| GET | `/api/playrecords/poster?key=<source+id>&v=` | `key` | 返回该观看记录保存在服务端的海报图片；已保存直接命中磁盘/内存，未保存即时抓取并持久化（按用户鉴权） |
+| GET | `/api/playrecords/poster?key=<source+id>&v=` | `key` | v2.3.5 新增：返回该观看记录保存在服务端的海报图片；已保存直接命中磁盘/内存，未保存即时抓取并持久化（按用户鉴权） |
 | GET | `/api/favorites` | `key?` | 传 `key` 返回单条，否则返回全部收藏 |
 | POST | `/api/favorites` | `{ key, favorite }`（同现有实现） | 新增/更新收藏 |
 | DELETE | `/api/favorites?key=` | `key` | 取消收藏 |
@@ -194,4 +194,4 @@
 5. 拉流、去广告、片源聚合与择优排序的完整实现说明见 `docs/PLAYBACK.md`。
 5. 更新检查固定走 `/api/ota/check?platform=tv|mobile&current=<version>`，下载使用返回的 `assets[].downloadUrl`（已指向本机服务器，无需直连 GitHub）。
 6. v2.3.2 原生端首页/详情/用户管理：`GET /api/home` 拉取首页热门区；`GET /api/media/info?title=&year=&doubanId=` 拉取节目信息、演职员与短评；`GET /api/users` 拉取用户列表，切换用户 = 用目标用户名 `POST /api/login`，删除/添加用户 = `POST /api/admin/user`。Web 端各功能摸查见 `docs/WEB-FEATURES.md`。
-7. 海报/头像等图片统一通过 `posterProxy`（`/api/image-proxy?url=...`）拉取，服务端会缓存；原生客户端可再把图片落入本地 LRU 缓存（容量上限自动淘汰）。 v2.3.5 起，观看记录海报还会按用户持久化到服务端：`/api/playrecords` 返回每条记录的 `cover_server`，原生客户端优先请求该地址；服务端默认保存到 `.cache/playrecord-posters`（`POSTER_STORE_DIR` 可改，`POSTER_STORE_MAX_MB` 默认 512），新设备登录可直接复用已保存海报。
+7. 海报/头像等图片统一通过 `posterProxy`（`/api/image-proxy?url=...`）拉取，服务端会缓存；原生客户端可再把图片落入本地 LRU 缓存（容量上限自动淘汰）。 v2.3.5 起，观看记录海报还会按用户持久化到服务端（默认 `.cache/playrecord-posters`，`POSTER_STORE_DIR` / `POSTER_STORE_MAX_MB` 可调，默认 512MB LRU）：`/api/playrecords` 返回每条记录的 `cover_server`，原生客户端优先请求该地址，新设备登录可直接复用已保存海报。 v2.3.6 起，公共部分（首页热门电影/剧集/综艺/新番，以及详情/搜索等所有终端共用的海报与首页数据）也在服务端磁盘持久化：`/api/image-proxy` 内存/磁盘命中或回源成功后写 `.cache/shared-posters`，`/api/home` 写 `.cache/home-data/home-v1-<limit>.json` 快照并预热公共海报；原生客户端建议把公共海报与首页快照固化到本机公共目录、用户观看记录海报固化到按用户隔离目录，切换账号或栏目时优先读本地内存/磁盘，本地没有的再向服务端获取。
