@@ -11,6 +11,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '2.3.8',
+    date: '2026-12-23',
+    added: [
+      '🇨🇳 /api/home 新增 region=cn 中国大陆筛选：热门电影与热门剧集只保留豆瓣卡片地区含「中国大陆」的条目（排除美剧、韩剧、日剧等），因大陆电影在热门榜占比较低，按豆瓣热度顺序以每页 50 条、每批并发 3 页翻页补齐 limit（最多扫描 400 条）且去重',
+      '📱 配合手机端 V1.5.28：客户端请求 /api/home?limit=20&region=cn 自动只显示国内电影/剧集，热门综艺 hotVarietyShows 与番剧 bangumiToday 不参与地区过滤',
+    ],
+    changed: [
+      '🗂️ 首页缓存与磁盘快照按地区隔离：缓存键 home:v2:{region}:{limit}:{weekday}、快照文件名 home-v2-{region}-{limit}.json，region=cn 与默认 all 互不覆盖',
+      '🧩 不传 region 或传其它值时行为完全不变（TV 端与旧客户端不受影响）；响应新增 region 字段',
+    ],
+    fixed: [],
+  },
+  {
     version: '2.3.7',
     date: '2026-12-20',
     added: [
