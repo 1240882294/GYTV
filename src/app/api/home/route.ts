@@ -1,18 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getAuthInfoFromCookie, verifyApiAuth } from '@/lib/auth';
-import { loadHomePayload } from '@/lib/home-data';
+import { loadHomePayload, normalizeHomeRegion } from '@/lib/home-data';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/home?limit=24&refresh=1
+ * GET /api/home?limit=24&refresh=1&region=cn
  *
  * 原生客户端首页聚合接口（需登录 Cookie）：
  *  - hotMovies / hotTvShows / hotVarietyShows / bangumiToday
  *  - 与 Web 首页同一数据源，服务端 media-cache TTL 缓存（默认 300 秒）
  *  - posterProxy 为服务端图片代理地址（带服务端图片缓存）
+ *  - region=cn：热门电影 / 热门剧集只返回豆瓣地区含「中国大陆」的条目；
+ *    不传或其它值返回完整榜单（TV 端与旧客户端保持原行为）
  */
 export async function GET(request: NextRequest) {
   const authResult = verifyApiAuth(request);
@@ -26,6 +28,7 @@ export async function GET(request: NextRequest) {
   const limit = parseInt(searchParams.get('limit') || '24', 10);
   const refresh =
     searchParams.get('refresh') === '1' || searchParams.get('refresh') === 'true';
+  const region = normalizeHomeRegion(searchParams.get('region'));
 
   try {
     const { payload, cached, cacheAgeSeconds } = await loadHomePayload(
@@ -33,6 +36,7 @@ export async function GET(request: NextRequest) {
       {
         limit: Number.isFinite(limit) ? limit : 24,
         forceRefresh: refresh,
+        region,
       },
     );
 
@@ -41,6 +45,7 @@ export async function GET(request: NextRequest) {
         ok: true,
         cached,
         cacheAgeSeconds,
+        region,
         ...payload,
       },
       {

@@ -7,6 +7,10 @@
  * - 新番放送：Bangumi 每日放送日历 `https://api.bgm.tv/calendar`（取当天）
  *
  * 供原生手机端 / TV 端 `/api/home` 使用，结果会写入 media-cache。
+ *
+ * 地区筛选：`/api/home?region=cn` 时，热门电影 / 热门剧集只保留豆瓣卡片地区含
+ * 「中国大陆」的条目（排除美剧、韩剧、日剧等），并按热度顺序继续翻页补足数量；
+ * 不传 region（默认 all）时行为完全不变（TV 端与旧客户端不受影响）。
  */
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -27,6 +31,8 @@ export interface HomeItem {
   rate: string;
   year: string;
 }
+
+export type HomeRegion = 'all' | 'cn';
 
 export interface HomePayload {
   hotMovies: HomeItem[];
@@ -73,6 +79,11 @@ interface BangumiCalendarDay {
   items: BangumiCalendarItem[];
 }
 
+/** 归一化地区参数：仅识别 `cn`（中国大陆），其余一律按 `all`（不过滤）。 */
+export function normalizeHomeRegion(value?: string | null): HomeRegion {
+  return (value || '').trim().toLowerCase() === 'cn' ? 'cn' : 'all';
+}
+
 function buildPosterProxy(poster: string): string {
   if (!poster) {
     return '';
@@ -112,37 +123,138 @@ function normalizeYearFromSubtitle(subtitle: string): string {
   return subtitle?.match(/(\d{4})/)?.[1] || '';
 }
 
+const HOT_PAGE_SIZE = 50;
+/** 中国大陆筛选时最多扫描的豆瓣条目数（约 24 部大陆电影需翻到前 150 条） */
+const MAINLAND_MAX_SCAN = 400;
+
+interface HotCategoryPage {
+  items: DoubanCategoryApiResponse['items'];
+  total: number;
+}
+
+function isMainlandSubtitle(subtitle: string): boolean {
+  return (subtitle || '').includes('中国大陆');
+}
+
+function mapDoubanItem(item: DoubanCategoryApiResponse['items'][number]): HomeItem {
+  return toHomeItem({
+    id: item.id,
+    title: item.title,
+    poster: item.pic?.normal || item.pic?.large || '',
+    rate: item.rating?.value,
+    year: normalizeYearFromSubtitle(item.card_subtitle || ''),
+  });
+}
+
+async function fetchHotCategoryPage(
+  request: Request,
+  kind: 'movie' | 'tv',
+  category: string,
+  type: string,
+  start: number,
+  limit: number,
+  proxyConfig: Awaited<ReturnType<typeof resolveServerDoubanProxyConfig>>,
+): Promise<HotCategoryPage> {
+  const params = new URLSearchParams({
+    start: String(start),
+    limit: String(limit),
+    category,
+    type,
+  });
+  const target = `https://m.douban.com/rexxar/api/v2/subject/recent_hot/${kind}?${params.toString()}`;
+  const result = await fetchDoubanJson<DoubanCategoryApiResponse>(
+    target,
+    proxyConfig,
+  );
+  const items = Array.isArray(result.data?.items) ? result.data.items : [];
+  const total =
+    typeof result.data?.total === 'number'
+      ? result.data.total
+      : start + items.length;
+  return { items, total };
+}
+
 async function fetchHotCategory(
   request: Request,
   kind: 'movie' | 'tv',
   category: string,
   type: string,
   limit: number,
+  region: HomeRegion = 'all',
 ): Promise<HomeItem[]> {
-  const params = new URLSearchParams({
-    start: '0',
-    limit: String(limit),
-    category,
-    type,
-  });
-  const target = `https://m.douban.com/rexxar/api/v2/subject/recent_hot/${kind}?${params.toString()}`;
   const proxyConfig = await resolveServerDoubanProxyConfig(request);
-  const result = await fetchDoubanJson<DoubanCategoryApiResponse>(
-    target,
-    proxyConfig,
-  );
-  const items = Array.isArray(result.data?.items) ? result.data.items : [];
-  return items
-    .map((item) =>
-      toHomeItem({
-        id: item.id,
-        title: item.title,
-        poster: item.pic?.normal || item.pic?.large || '',
-        rate: item.rating?.value,
-        year: normalizeYearFromSubtitle(item.card_subtitle || ''),
-      }),
-    )
-    .filter((item) => item.id && item.title);
+
+  if (region !== 'cn') {
+    const page = await fetchHotCategoryPage(
+      request,
+      kind,
+      category,
+      type,
+      0,
+      limit,
+      proxyConfig,
+    );
+    return page.items
+      .map(mapDoubanItem)
+      .filter((item) => item.id && item.title)
+      .slice(0, limit);
+  }
+
+  // 只保留豆瓣卡片地区含「中国大陆」的条目：按豆瓣热度顺序并发翻页补齐数量。
+  const collected: HomeItem[] = [];
+  const seen = new Set<string>();
+  let start = 0;
+  let total = Infinity;
+
+  while (collected.length < limit && start < total && start < MAINLAND_MAX_SCAN) {
+    const starts: number[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const pageStart = start + i * HOT_PAGE_SIZE;
+      if (pageStart < MAINLAND_MAX_SCAN) {
+        starts.push(pageStart);
+      }
+    }
+    if (starts.length === 0) break;
+
+    const pages = await Promise.all(
+      starts.map((pageStart) =>
+        fetchHotCategoryPage(
+          request,
+          kind,
+          category,
+          type,
+          pageStart,
+          HOT_PAGE_SIZE,
+          proxyConfig,
+        ),
+      ),
+    );
+
+    let fetchedAny = false;
+    for (const page of pages) {
+      if (Number.isFinite(total)) {
+        total = Math.min(total, page.total);
+      } else {
+        total = page.total;
+      }
+      if (page.items.length === 0) continue;
+      fetchedAny = true;
+      for (const raw of page.items) {
+        if (!isMainlandSubtitle(raw.card_subtitle || '')) continue;
+        const item = mapDoubanItem(raw);
+        if (!item.id || !item.title || seen.has(item.id)) continue;
+        seen.add(item.id);
+        collected.push(item);
+        if (collected.length >= limit) break;
+      }
+      if (collected.length >= limit) break;
+    }
+
+    start += starts.length * HOT_PAGE_SIZE;
+    if (!fetchedAny) break;
+  }
+
+  return collected;
 }
 
 function currentWeekdayEn(): string {
@@ -247,9 +359,16 @@ function isValidHomePayload(value: unknown): value is HomePayload {
   );
 }
 
-async function readHomeSnapshot(limit: number): Promise<HomeSnapshot | null> {
+function homeSnapshotName(region: HomeRegion, limit: number): string {
+  return `home-v2-${region}-${limit}.json`;
+}
+
+async function readHomeSnapshot(
+  region: HomeRegion,
+  limit: number,
+): Promise<HomeSnapshot | null> {
   for (const dir of homeCacheCandidates()) {
-    const file = path.join(dir, `home-v1-${limit}.json`);
+    const file = path.join(dir, homeSnapshotName(region, limit));
     try {
       const parsed = JSON.parse(await fs.readFile(file, 'utf8')) as {
         savedAt?: unknown;
@@ -269,6 +388,7 @@ async function readHomeSnapshot(limit: number): Promise<HomeSnapshot | null> {
 }
 
 async function writeHomeSnapshot(
+  region: HomeRegion,
   limit: number,
   payload: HomePayload,
 ): Promise<void> {
@@ -276,7 +396,7 @@ async function writeHomeSnapshot(
   for (const dir of homeCacheCandidates()) {
     try {
       await fs.mkdir(dir, { recursive: true });
-      const file = path.join(dir, `home-v1-${limit}.json`);
+      const file = path.join(dir, homeSnapshotName(region, limit));
       const tmp = `${file}.${process.pid}.${Date.now()}.part`;
       await fs.writeFile(tmp, body, 'utf8');
       await fs.rename(tmp, file);
@@ -319,14 +439,15 @@ async function refreshHomePayload(
   request: Request,
   limit: number,
   weekday: string,
+  region: HomeRegion,
   previous?: HomePayload | null,
 ): Promise<HomePayload> {
   const cfg = mediaCacheConfig();
-  const cacheKey = `home:v1:${limit}:${weekday}`;
+  const cacheKey = `home:v2:${region}:${limit}:${weekday}`;
   const [moviesResult, tvResult, varietyResult, calendarResult] =
     await Promise.allSettled([
-      fetchHotCategory(request, 'movie', '热门', '全部', limit),
-      fetchHotCategory(request, 'tv', 'tv', 'tv', limit),
+      fetchHotCategory(request, 'movie', '热门', '全部', limit, region),
+      fetchHotCategory(request, 'tv', 'tv', 'tv', limit, region),
       fetchHotCategory(request, 'tv', 'show', 'show', limit),
       fetchBangumiCalendar(),
     ]);
@@ -368,7 +489,7 @@ async function refreshHomePayload(
     0;
   if (hasAnyData) {
     setMediaCache(cacheKey, payload, cfg.homeTtlSeconds);
-    await writeHomeSnapshot(limit, payload).catch(() => undefined);
+    await writeHomeSnapshot(region, limit, payload).catch(() => undefined);
     prewarmHomePosters(payload);
   }
 
@@ -380,16 +501,17 @@ function scheduleHomeRefresh(
   request: Request,
   limit: number,
   weekday: string,
+  region: HomeRegion,
   previous: HomePayload,
 ): void {
-  const cacheKey = `home:v1:${limit}:${weekday}`;
+  const cacheKey = `home:v2:${region}:${limit}:${weekday}`;
   const state = getHomeRefreshState();
   if (state.refreshing.has(cacheKey)) {
     return;
   }
   const task = (async () => {
     try {
-      await refreshHomePayload(request, limit, weekday, previous);
+      await refreshHomePayload(request, limit, weekday, region, previous);
     } catch {
       // 后台刷新失败时保留磁盘旧快照
     } finally {
@@ -407,12 +529,13 @@ function scheduleHomeRefresh(
  */
 export async function loadHomePayload(
   request: Request,
-  options: { limit?: number; forceRefresh?: boolean } = {},
+  options: { limit?: number; forceRefresh?: boolean; region?: HomeRegion } = {},
 ): Promise<{ payload: HomePayload; cached: boolean; cacheAgeSeconds: number }> {
   const limit = Math.min(50, Math.max(1, options.limit || 24));
   const cfg = mediaCacheConfig();
   const weekday = currentWeekdayEn();
-  const cacheKey = `home:v1:${limit}:${weekday}`;
+  const region: HomeRegion = options.region === 'cn' ? 'cn' : 'all';
+  const cacheKey = `home:v2:${region}:${limit}:${weekday}`;
 
   if (!options.forceRefresh) {
     const hit = getMediaCache<HomePayload>(cacheKey);
@@ -427,7 +550,7 @@ export async function loadHomePayload(
       };
     }
 
-    const snapshot = await readHomeSnapshot(limit).catch(() => null);
+    const snapshot = await readHomeSnapshot(region, limit).catch(() => null);
     if (snapshot) {
       const ageSeconds = Math.max(
         0,
@@ -443,7 +566,7 @@ export async function loadHomePayload(
           Math.max(1, cfg.homeTtlSeconds - ageSeconds),
         );
       } else {
-        scheduleHomeRefresh(request, limit, weekday, snapshot.payload);
+        scheduleHomeRefresh(request, limit, weekday, region, snapshot.payload);
       }
       prewarmHomePosters(snapshot.payload);
       return {
@@ -454,6 +577,6 @@ export async function loadHomePayload(
     }
   }
 
-  const payload = await refreshHomePayload(request, limit, weekday);
+  const payload = await refreshHomePayload(request, limit, weekday, region);
   return { payload, cached: false, cacheAgeSeconds: 0 };
 }
